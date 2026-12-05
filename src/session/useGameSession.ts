@@ -32,10 +32,9 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   const [session, setSession] = useState<SessionState>(() =>
     initialSession(localState.localGameId, deploymentUrl)
   );
-  const [localEntry, setLocalEntry] = useState<LocalEntry | null>(() => {
-    const initial = initialSession(localState.localGameId, deploymentUrl);
-    return initial.mode === "local" ? loadInitialLocalEntry() : null;
-  });
+  const [localEntry, setLocalEntry] = useState<LocalEntry | null>(() =>
+    session.mode === "local" ? loadInitialLocalEntry() : null
+  );
   const [localEntryDestination, setLocalEntryDestination] =
     useState<LocalEntryDestination>("play");
   const sessionRef = useRef(session);
@@ -48,6 +47,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   const { roomHistory, refreshRoomHistory, turnOffWatchLink } = useRoomHistory(transport);
   const friends = useFriendDiscovery({
     transport,
+    deploymentUrl,
     sessionRef,
     setSession,
     setLocalEntry,
@@ -134,6 +134,12 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
         ? session.room.state
         : localState;
   const isGuest = session.mode === "guest";
+  const hostPending =
+    session.mode === "hosting" &&
+    session.connected &&
+    session.roomReady &&
+    session.room?.controllerStatus === "active" &&
+    session.pending;
   const hostReadOnly =
     session.mode === "creating_room" ||
     session.mode === "ending" ||
@@ -152,10 +158,12 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     session,
     isGuest,
     forcedReadOnly: isGuest || hostReadOnly,
+    hostPending,
     shareGame: host.shareGame,
     joinGame: guest.joinGame,
     claimSeat: guest.claimSeat,
     endSharing: host.endSharing,
+    leaveHostDevice: host.leaveHostDevice,
     retryRecovery: host.retryRecovery,
     retryUnavailableRoom: host.retryUnavailableRoom,
     continueLocally: host.continueLocally,
@@ -180,6 +188,9 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     setHostPlayer: hostControls.setHostPlayer,
     createHostPhoneLink: hostControls.createHostPhoneLink,
     cancelHostPhoneLink: hostControls.cancelHostPhoneLink,
+    createHostDeviceLink: hostControls.createHostDeviceLink,
+    cancelHostDeviceLink: hostControls.cancelHostDeviceLink,
+    revokeHostDevice: hostControls.revokeHostDevice,
     leaveGuest,
     leaveSpectating,
     dismissInvite,

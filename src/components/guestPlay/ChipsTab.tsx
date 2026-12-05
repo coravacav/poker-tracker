@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { centsToInputValue, parseMoneyToCents } from "../../domain/money";
 import type { Player, PlayerLedgerSummary } from "../../domain/pokerTypes";
 import type { AgreementKind, AgreementProposal, SeatOption } from "../../session/types";
-import { createId } from "../../state/seedGame";
 import { useFormatCurrency } from "../CurrencyContext";
 import { settleUpLine } from "./agreementText";
+import { createChipsRequestIds, type ChipsRequestIds } from "./chipsRequestIds";
 import type { ChipsDraft } from "./types";
+
+export { createChipsRequestIds, type ChipsRequestIds };
 
 /** The most one entry may be; the server refuses more. */
 const MAX_ENTRY_CENTS = 1_000_000;
@@ -38,31 +40,6 @@ export function chipsQuickAmounts(defaultBuyInCents: number): ChipsQuickAmount[]
     return [{ cents, label }];
   });
 }
-
-/**
- * Request ids for Chips entries, one per draft, kept by a parent that outlives
- * the tab: a retry of the same entry (even after switching tabs) reuses its
- * id, so a reply lost on the way back can't record it twice.
- */
-export function createChipsRequestIds() {
-  const ids = new Map<string, string>();
-  return {
-    idFor(draftKey: string): string {
-      let id = ids.get(draftKey);
-      if (!id) {
-        id = createId("chips");
-        ids.set(draftKey, id);
-      }
-      return id;
-    },
-    /** Forget every id once an entry is sent, so the next one is new. */
-    clear() {
-      ids.clear();
-    }
-  };
-}
-
-export type ChipsRequestIds = ReturnType<typeof createChipsRequestIds>;
 
 function amountInputFor(draft: ChipsDraft | null | undefined): string {
   if (draft?.amountInput !== undefined) return draft.amountInput;

@@ -65,4 +65,21 @@ describe("importing a game file", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Could not read that file/);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it("disables import and archive-reset while hosting a shared room and supports iOS JSON accept", () => {
+    const dispatch = vi.fn();
+    render(<ExportImportControls dispatch={dispatch} hostingSharedRoom state={playedGame("Friday")} />);
+
+    expect(screen.getByRole("button", { name: "Import JSON or backup" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Archive and start new game" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export JSON" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Back up all games" })).toBeEnabled();
+    expect(
+      screen.getByText("Stop sharing before importing or starting a new game.")
+    ).toBeInTheDocument();
+    expect(document.querySelector<HTMLInputElement>('input[type="file"]')).toHaveAttribute(
+      "accept",
+      ".json,application/json"
+    );
+  });
 });

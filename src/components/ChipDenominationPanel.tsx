@@ -311,6 +311,7 @@ export function ChipDenominationPanel({
                     type="button"
                     disabled={readOnly}
                     title={`Remove ${row.label || "chip"}`}
+                    aria-label={`Remove ${row.label || "chip"}`}
                     onClick={() => {
                       setRows((current) => current.filter((item) => item.id !== row.id));
                       setSaved(false);

@@ -12,9 +12,12 @@ import {
   closedNotice,
   confirmedLine,
   isExpired,
-  waitingOnLine
+  waitingOnLine,
+  waitingOnMeCount
 } from "./agreementText";
 import { useNow } from "./useNow";
+
+export { waitingOnMeCount };
 
 type InboxTabProps = {
   seatPlayerId: string;
@@ -28,11 +31,6 @@ type InboxTabProps = {
   onDismiss: (agreementId: Id<"roomAgreements">) => Promise<AgreementResult | null>;
   onResend: (agreement: RoomAgreement) => void;
 };
-
-/** Open entries waiting on this guest that haven't expired. */
-export function waitingOnMeCount(agreements: GuestAgreements | undefined, nowMs: number): number {
-  return agreements?.needsMe.filter((agreement) => !isExpired(agreement, nowMs)).length ?? 0;
-}
 
 /** Inbox: Needs you · Waiting on others · Bounced back · Done. */
 export function InboxTab({

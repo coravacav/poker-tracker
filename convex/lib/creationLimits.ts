@@ -28,7 +28,11 @@ export const creationLimiter = new RateLimiter(components.rateLimiter, {
   // Agreement proposals per guest (keyed by guest). A busy night is a few an
   // hour; 10 at once, then 60/hour, bounds the rows and expiry jobs a
   // propose-and-cancel loop can create.
-  agreementProposal: { kind: "token bucket", rate: 60, period: HOUR, capacity: 10 }
+  agreementProposal: { kind: "token bucket", rate: 60, period: HOUR, capacity: 10 },
+  // Transaction requests per guest (keyed by guest) for the host to review.
+  // At most ten wait at once anyway; 15 at once, then 60/hour, bounds the
+  // rows a submit-and-reject loop can create.
+  guestTransactionRequest: { kind: "token bucket", rate: 60, period: HOUR, capacity: 15 }
 });
 
 /**

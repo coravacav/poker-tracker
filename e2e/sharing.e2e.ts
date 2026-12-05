@@ -50,7 +50,9 @@ test("a guest follows a shared game live, through a dropped connection, and keep
 
   // The guest's connection drops while the host keeps going; it reconnects, catches up, and stays responsive.
   await guestContext.setOffline(true);
-  await guest.evaluate(() => (window as unknown as { __sockets: WebSocket[] }).__sockets.forEach((socket) => socket.close()));
+  await guest.evaluate(() => {
+    for (const socket of (window as unknown as { __sockets: WebSocket[] }).__sockets) socket.close();
+  });
   await expect(guest.getByText("Reconnecting")).toBeVisible({ timeout: 30_000 });
   await buyIn(host, "Blair");
   await expect(chipPool(host).getByRole("definition").first()).toHaveText("$40.00");

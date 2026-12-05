@@ -81,7 +81,7 @@ export function LedgerImpactPreview({
   impacts
 }: LedgerImpactPreviewProps) {
   return (
-    <div className="transfer-preview" aria-label={ariaLabel}>
+    <div className="transfer-preview" role="group" aria-label={ariaLabel}>
       {impacts.map((impact) => (
         <FormulaCard
           key={`${impact.role}:${impact.name}`}

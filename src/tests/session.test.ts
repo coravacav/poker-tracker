@@ -1,15 +1,22 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { createInviteUrl, createWatchUrl, parseInviteRoute } from "../session/capabilities";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createInviteUrl, createWatchUrl, parseInviteRoute, watchRoomHash } from "../session/capabilities";
 import {
+  clearGuestSession,
+  clearHostRecovery,
+  clearWatchCredentials,
+  getHostControllerId,
   GUEST_SESSION_KEY,
   HOST_RECOVERY_KEY,
   loadGuestSession,
   loadHostRecovery,
   loadRoomHistoryCredentials,
+  loadWatchCredentials,
   recoverGuestSession,
   saveGuestSession,
   saveHostRecovery,
   saveRoomHistoryCredential,
+  saveWatchCredentials,
+  WATCH_CREDENTIALS_KEY,
   watchPresenceSessionId
 } from "../session/sessionPersistence";
 
@@ -48,9 +55,62 @@ describe("shared session isolation", () => {
       publicId: "room_public_123456",
       spectatorSecret: "watch_secret_123456789012345678901234"
     });
-    expect(parseInviteRoute("#/watch/room_public_123456")).toEqual({ kind: "none" });
+    expect(parseInviteRoute("#/watch/room_public_123456")).toEqual({
+      kind: "watch_room",
+      publicId: "room_public_123456"
+    });
+    expect(watchRoomHash("room_public_123456")).toBe("#/watch/room_public_123456");
     expect(parseInviteRoute("#/watch/room_public_123456/secret/extra")).toEqual({ kind: "none" });
     expect(parseInviteRoute("#/watch/room public/secret")).toEqual({ kind: "none" });
+  });
+
+  it("stores watch credentials in tab storage and clears them on leave", () => {
+    saveWatchCredentials({
+      publicId: "room_public_123456",
+      spectatorSecret: "watch_secret_123456789012345678901234"
+    });
+    expect(loadWatchCredentials("room_public_123456")).toEqual({
+      publicId: "room_public_123456",
+      spectatorSecret: "watch_secret_123456789012345678901234"
+    });
+    expect(loadWatchCredentials("room_other_1234567")).toBeNull();
+    expect(localStorage.getItem(WATCH_CREDENTIALS_KEY)).toBeNull();
+
+    clearWatchCredentials();
+    expect(loadWatchCredentials("room_public_123456")).toBeNull();
+  });
+
+  it("handles blocked storage safely for session persistence helpers", () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const removeItemSpy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      expect(() =>
+        saveGuestSession({
+          schemaVersion: 1,
+          publicId: "room_public_123456",
+          guestSecret: "guest-secret",
+          presenceSessionId: "presence-session",
+          displayName: "Guest"
+        })
+      ).not.toThrow();
+      expect(() => clearGuestSession()).not.toThrow();
+      expect(() => clearHostRecovery()).not.toThrow();
+      let counter = 0;
+      const firstId = getHostControllerId(() => `fallback-${++counter}`);
+      const secondId = getHostControllerId(() => `fallback-${++counter}`);
+      expect(firstId).toBe(secondId);
+    } finally {
+      getItemSpy.mockRestore();
+      setItemSpy.mockRestore();
+      removeItemSpy.mockRestore();
+    }
   });
 
   it("keeps the watch link's secret in host recovery across reloads", () => {
@@ -78,7 +138,10 @@ describe("shared session isolation", () => {
 
   it("keeps one watcher presence id per tab and room", () => {
     let next = 0;
-    const createId = () => `presence_${(next += 1)}_abcdefghijkl`;
+    const createId = () => {
+      next += 1;
+      return `presence_${next}_abcdefghijkl`;
+    };
     const first = watchPresenceSessionId("room_public_123456", createId);
     expect(watchPresenceSessionId("room_public_123456", createId)).toBe(first);
     expect(watchPresenceSessionId("room_public_other12", createId)).not.toBe(first);

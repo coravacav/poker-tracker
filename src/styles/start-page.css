@@ -7,7 +7,7 @@
   overflow: auto;
   padding: 24px;
   background:
-    radial-gradient(circle at 50% 0, rgba(223, 244, 232, 0.8), transparent 45%),
+    radial-gradient(circle at 50% 0, var(--start-glow), transparent 45%),
     var(--bg);
 }
 

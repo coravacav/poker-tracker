@@ -1,7 +1,6 @@
 import { Archive, AtSign, ListPlus, MapPin, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch } from "react";
-import { hasPlayerTransactions } from "../domain/ledger";
 import { indexPeople, personVenmoHandle, resolvePersonForName, venmoHandleForLink } from "../domain/people";
 import type { Player, Transaction } from "../domain/pokerTypes";
 import type { PersonSuggestion } from "../domain/sessionHistory";
@@ -39,6 +38,22 @@ export function PlayerDrawer({
     null
   );
   const { directory, suggestions } = usePersonSuggestions();
+  // Every player who appears on a transaction (the same fields hasPlayerTransactions checks),
+  // built once per ledger change rather than scanned for each row on every keystroke.
+  const playerIdsWithTransactions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const transaction of transactions) {
+      for (const id of [
+        transaction.fromPlayerId,
+        transaction.toPlayerId,
+        transaction.coveredByPlayerId,
+        transaction.coveredPlayerId
+      ]) {
+        if (id) ids.add(id);
+      }
+    }
+    return ids;
+  }, [transactions]);
   // A person picked from suggestions, kept until the name is typed over (a shared room may not have echoed it yet).
   const pickedPeople = useRef(new Map<string, { name: string; personId: string | null }>());
   const nameInputRefs = useRef(new Map<string, HTMLInputElement>());
@@ -350,7 +365,7 @@ export function PlayerDrawer({
       ) : (
         <div className="player-list">
           {players.map((player) => {
-            const hasTransactions = hasPlayerTransactions(player.id, transactions);
+            const hasTransactions = playerIdsWithTransactions.has(player.id);
             const duplicate = duplicateNames.has(player.name.trim().toLowerCase());
 
             return (
@@ -405,6 +420,11 @@ export function PlayerDrawer({
                     hasTransactions
                       ? "Player has transactions and must stay visible"
                       : "Archive empty player"
+                  }
+                  aria-label={
+                    hasTransactions
+                      ? `${player.name || `Seat ${player.seatIndex + 1}`} has transactions and must stay visible`
+                      : `Archive empty player ${player.name || `in seat ${player.seatIndex + 1}`}`
                   }
                 >
                   <Archive size={15} />

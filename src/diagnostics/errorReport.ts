@@ -83,8 +83,8 @@ export const NON_ERROR_TYPES = ["string", "number", "boolean", "undefined", "nul
 const BROWSER_FAMILIES = ["Edge", "Firefox", "Chrome", "Safari", "Other"] as const;
 const SYSTEMS = ["Android", "iOS", "macOS", "Windows", "ChromeOS", "Linux", "Other"] as const;
 
-/** A path in the app's own build output: Vite's `/assets/<name>-<8-character hash>.js`. */
-const BUILT_SCRIPT = /^\/assets\/[A-Za-z][\w.]{0,39}-[\w-]{8}\.js$/;
+/** A path in the app's own build output: Vite's `/assets/<name>-<hash>.js`. */
+const BUILT_SCRIPT = /^\/assets\/[A-Za-z_][\w.-]{0,59}-[\w-]{8,16}\.js$/;
 
 /** The app script path a URL points at, or null. */
 export function builtScriptPath(url: string): string | null {

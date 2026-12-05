@@ -63,6 +63,11 @@ export function PlayerSeat({
   const inForCents = !cashedOut && netCents < 0 ? -netCents : 0;
   const netClass =
     netCents > 0 ? "positive" : netCents < 0 && inForCents === 0 ? "negative" : "neutral";
+  const buyInTitle = hasBoughtIn ? "Record one-tap default rebuy" : "Record default buy-in";
+  // Icon buttons repeat on every seat, so each name says whose seat it acts on. In the compact
+  // list the visible word leads the name, so speech input can use what is on screen.
+  const actionLabel = (visible: string, full: string) =>
+    compactView ? `${visible} for ${player.name}` : `${full} for ${player.name}`;
   const setSeatNodeRef = useCallback(
     (element: HTMLElement | null) => {
       seatDrag.setNodeRef(element);
@@ -86,6 +91,7 @@ export function PlayerSeat({
             type="button"
             disabled={readOnly}
             title="Drag to move physical seat"
+            aria-label={`Drag to move seat ${player.seatIndex + 1} (${player.name})`}
             ref={seatDrag.setActivatorNodeRef}
             {...seatDrag.attributes}
             {...seatDrag.listeners}
@@ -98,6 +104,7 @@ export function PlayerSeat({
             type="button"
             disabled={readOnly || layoutEditing}
             title="Rename player"
+            aria-label={`Rename player ${player.name}`}
             onClick={() => onEdit(player)}
           >
             <Pencil size={14} />
@@ -114,6 +121,7 @@ export function PlayerSeat({
             type="button"
             disabled={readOnly}
             title="Rename player"
+            aria-label={`Rename player ${player.name}`}
             onClick={() => onEdit(player)}
           >
             <Pencil size={14} />
@@ -131,7 +139,8 @@ export function PlayerSeat({
           className="icon-button"
           type="button"
           disabled={readOnly || layoutEditing}
-          title={hasBoughtIn ? "Record one-tap default rebuy" : "Record default buy-in"}
+          title={buyInTitle}
+          aria-label={actionLabel(hasBoughtIn ? "Rebuy" : "Buy in", buyInTitle)}
           onClick={() => onBuyIn(player)}
         >
           <HandCoins size={16} />
@@ -142,6 +151,7 @@ export function PlayerSeat({
           type="button"
           disabled={readOnly || layoutEditing}
           title="Record partial cash-out"
+          aria-label={actionLabel("Cash out", "Record partial cash-out")}
           onClick={() => onCashOut(player)}
         >
           <BadgeDollarSign size={16} />
@@ -152,6 +162,7 @@ export function PlayerSeat({
           type="button"
           disabled={readOnly || layoutEditing}
           title="Start player transaction"
+          aria-label={actionLabel("Transaction", "Start player transaction")}
           onClick={() => onStartTransfer(player)}
         >
           <ArrowRightLeft size={16} />
@@ -164,6 +175,7 @@ export function PlayerSeat({
             type="button"
             disabled={readOnly}
             title="Drag onto another player to record a rebuy from this player"
+            aria-label={`Drag onto another player to record a rebuy from ${player.name}`}
             style={{
               transform: CSS.Translate.toString(bucketDrag.transform)
             }}

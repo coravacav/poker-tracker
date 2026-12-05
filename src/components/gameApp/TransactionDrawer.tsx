@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { GameState, Transaction } from "../../domain/pokerTypes";
 import { TransactionForm } from "../TransactionForm";
 import type { LedgerOverview } from "./useLedgerOverview";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 type TransactionDrawerProps = {
   state: GameState;
@@ -33,7 +33,7 @@ export function TransactionDrawer({
 }: TransactionDrawerProps) {
   const dialogRef = useDialogFocus<HTMLElement>(true, () => setTransactionDrawerOpen(false));
   return (
-    <div className="drawer-backdrop" role="presentation">
+    <div className="drawer-backdrop" role="presentation" {...backdropCloseProps(() => setTransactionDrawerOpen(false))}>
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -52,6 +52,7 @@ export function TransactionDrawer({
             type="button"
             onClick={() => setTransactionDrawerOpen(false)}
             title="Close"
+            aria-label="Close"
           >
             <X size={17} />
           </button>
@@ -63,9 +64,13 @@ export function TransactionDrawer({
           defaultBuyInCents={state.settings.defaultBuyInCents}
           defaultPlayerId={defaultPlayerId}
           onAddTransaction={(transaction) => {
-            const added = guest
-              ? (onSubmitGuestTransaction(transaction), true)
-              : addTransaction(transaction);
+            let added: boolean;
+            if (guest) {
+              onSubmitGuestTransaction(transaction);
+              added = true;
+            } else {
+              added = addTransaction(transaction);
+            }
             if (added) {
               setTransactionDrawerOpen(false);
             }

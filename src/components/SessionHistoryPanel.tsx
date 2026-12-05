@@ -142,6 +142,14 @@ export function SessionHistoryPanel({
     () => latestRoomPerGame(sharedRooms.filter((room) => room.role === "guest" && room.status !== "active")),
     [sharedRooms]
   );
+  const sharedRoomEntries = useMemo(
+    () =>
+      sharedRooms.map((room) => ({
+        room,
+        summaries: buildPlayerSummaries(room.state.players, room.state.transactions)
+      })),
+    [sharedRooms]
+  );
 
   const statByKey = new Map(stats.map((stat) => [stat.key, stat]));
   const selectedStats = selected.flatMap((key) => statByKey.get(key) ?? []);
@@ -500,8 +508,7 @@ export function SessionHistoryPanel({
             Games you joined as a guest count in Player History once you save them, after the host ends the room.
           </p>
         ) : null}
-        {sharedRooms.map((room) => {
-          const summaries = buildPlayerSummaries(room.state.players, room.state.transactions);
+        {sharedRoomEntries.map(({ room, summaries }) => {
           return (
             <details key={`${room.role}:${room.publicId}`}>
               <summary>

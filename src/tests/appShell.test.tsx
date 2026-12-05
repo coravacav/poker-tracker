@@ -96,9 +96,17 @@ describe("AppShell recent transaction undo", () => {
     ).toEqual(["Edit layout", "Setup", "Play", "Cash Out", "Settle"]);
   });
 
-  it("stays hidden for a future-dated action", () => {
+  it("shows for an action a few seconds in the future, as from a server clock ahead of this device", () => {
     vi.useFakeTimers();
     vi.setSystemTime("2026-05-09T23:59:59.999Z");
+    renderShell();
+
+    expect(screen.getByRole("button", { name: "Undo recent transaction action" })).toBeVisible();
+  });
+
+  it("stays hidden for an action dated beyond the clock-skew tolerance", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime("2026-05-09T23:59:54.999Z");
     renderShell();
 
     expect(screen.queryByRole("button", { name: "Undo recent transaction action" })).toBeNull();

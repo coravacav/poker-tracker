@@ -65,6 +65,19 @@ export type FriendActivity = {
   rooms?: FriendRoom[];
 };
 
+export type HostDevice = {
+  id: Id<"roomHostDevices">;
+  label: string;
+  pairedAt: number;
+};
+
+export type JoinHostDeviceResult = RoomProjection & {
+  localGameId: string;
+  hostDeviceId: Id<"roomHostDevices">;
+  inviteSecret: string | null;
+  spectatorSecret: string | null;
+};
+
 export type HostRoomProjection = RoomProjection & {
   guestCount: number;
   controllerStatus: "active" | "duplicate";
@@ -73,12 +86,20 @@ export type HostRoomProjection = RoomProjection & {
   guests?: HostGuestSession[];
   visibleToFriends?: boolean;
   friendProfileLinked?: boolean;
+  /** Current player invite secret, kept synced across dual-host devices. */
+  inviteSecret?: string | null;
   /** Whether the read-only watch link is on; absent from older backends. */
   watchLinkOn?: boolean;
   /** Short id of the current watch link (null while off), to tell whether a stored secret is still current. */
   watchLinkId?: string | null;
+  /** Current watch link secret while on, kept synced across dual-host devices. */
+  spectatorSecret?: string | null;
   /** Watchers online through the watch link. */
   watcherCount?: number;
+  /** Non-revoked paired host devices for this room. */
+  hostDevices?: HostDevice[];
+  /** Non-null when this client is a paired host device rather than the primary host. */
+  currentHostDeviceId?: Id<"roomHostDevices"> | null;
   /** The host's own seat ("This is me"), or null while unset; absent from older backends. */
   hostPlayerId?: string | null;
   /** The host said they aren't playing, so the dialog stops asking for their seat. */
@@ -211,6 +232,10 @@ export type GuestRoomProjection = RoomProjection & {
   guestRequests?: GuestTransactionRequest[];
   /** "Players confirm each other" is on; absent from older backends. */
   peerConfirm?: boolean;
+  /** Active player invite secret while the room is active and accepting guests. */
+  inviteSecret?: string | null;
+  /** Active watch link secret while the watch link is on. */
+  spectatorSecret?: string | null;
   agreements?: GuestAgreements;
 };
 
@@ -228,14 +253,16 @@ export type HostRecovery = {
   publicId: string;
   localGameId: string;
   hostSecret: string;
-  inviteSecret: string;
-  inviteUrl: string;
+  inviteSecret?: string;
+  inviteUrl?: string;
   roomName: string;
   lastKnownVersion: number;
   deploymentUrl?: string;
   endingActionId?: string;
   /** The watch link's secret while it is on, so the link survives reloads. */
   spectatorSecret?: string;
+  /** Present when this device was paired as a secondary dual-host device. */
+  hostDeviceId?: Id<"roomHostDevices">;
 };
 
 export type GuestSession = {
@@ -309,26 +336,60 @@ export type RoomTransport = {
   createHostPhoneLink?: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     linkSecret: string;
   }) => Promise<{ expiresAt: number }>;
   /** Host: voids an unused phone link. */
-  cancelHostPhoneLink?: (args: { publicId: string; hostSecret: string }) => Promise<void>;
+  cancelHostPhoneLink?: (args: {
+    publicId: string;
+    hostSecret: string;
+    controllerId?: string;
+  }) => Promise<void>;
+  /** Host: creates a one-time link to pair another device (e.g. phone) as a full dual-host controller. */
+  createHostDeviceLink?: (args: {
+    publicId: string;
+    hostSecret: string;
+    linkSecret: string;
+  }) => Promise<{ expiresAt: number }>;
+  /** Host: voids an unused host-device pairing link. */
+  cancelHostDeviceLink?: (args: { publicId: string; hostSecret: string }) => Promise<void>;
+  /** Redeems a one-time host-device pairing link to become a full dual-host controller. */
+  joinHostDevice?: (args: {
+    publicId: string;
+    linkSecret: string;
+    hostSecret: string;
+    controllerId: string;
+    label?: string;
+  }) => Promise<JoinHostDeviceResult>;
+  /** Host: removes a paired host device so it can no longer control the room. */
+  revokeHostDevice?: (args: {
+    publicId: string;
+    hostSecret: string;
+    hostDeviceId: Id<"roomHostDevices">;
+  }) => Promise<void>;
   /** A guest takes an open seat, moving off any seat they held. */
   claimSeat?: (args: { publicId: string; guestSecret: string; playerId: string }) => Promise<void>;
   /** Host: frees a guest's seat; `playerId` is the seat the host saw them in. */
   releaseSeat?: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     guestId: Id<"roomGuests">;
     playerId: string;
   }) => Promise<void>;
   assignSeat?: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     guestId: Id<"roomGuests">;
     playerId: string;
   }) => Promise<void>;
-  setHostPlayer?: (args: { publicId: string; hostSecret: string; playerId: string | null }) => Promise<void>;
+  setHostPlayer?: (args: {
+    publicId: string;
+    hostSecret: string;
+    controllerId?: string;
+    playerId: string | null;
+  }) => Promise<void>;
   joinFriendRoom?: (args: {
     publicId: string;
     friendCode: string;
@@ -383,6 +444,7 @@ export type RoomTransport = {
   rotateSpectatorLink?: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     spectatorSecret: string | null;
   }) => Promise<void>;
   proposeAgreement?: (args: AgreementProposal & {
@@ -444,21 +506,25 @@ export type RoomTransport = {
   setJoiningOpen: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     open: boolean;
   }) => Promise<void>;
   setFriendVisibility?: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     visible: boolean;
   }) => Promise<void>;
   rotateInvite: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     inviteSecret: string;
   }) => Promise<void>;
   revokeGuest: (args: {
     publicId: string;
     hostSecret: string;
+    controllerId?: string;
     guestId: Id<"roomGuests">;
   }) => Promise<void>;
   getRoomHistory: (

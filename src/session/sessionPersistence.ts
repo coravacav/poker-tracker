@@ -11,6 +11,14 @@ export const GUEST_SESSION_KEY = "poker-tracker:v1:guest-room";
 export const HOST_CONTROLLER_KEY = "poker-tracker:v1:host-controller";
 export const ROOM_HISTORY_KEY = "poker-tracker:v1:room-history";
 export const WATCH_SESSION_KEY = "poker-tracker:v1:watch-room";
+export const WATCH_CREDENTIALS_KEY = "poker-tracker:v1:watch-credentials";
+
+export type WatchCredentials = {
+  publicId: string;
+  spectatorSecret: string;
+};
+
+let fallbackHostControllerId: string | null = null;
 
 function parseStored<T>(storage: Storage | undefined, key: string): T | null {
   if (!storage) return null;
@@ -36,19 +44,23 @@ export function loadHostRecovery(): HostRecovery | null {
     isString(value.publicId) &&
     isString(value.localGameId) &&
     isString(value.hostSecret) &&
-    isString(value.inviteSecret) &&
-    isString(value.inviteUrl) &&
+    (value.inviteSecret === undefined || isString(value.inviteSecret)) &&
+    (value.inviteUrl === undefined || isString(value.inviteUrl)) &&
     isString(value.roomName) &&
     typeof value.lastKnownVersion === "number" &&
     (value.deploymentUrl === undefined || isString(value.deploymentUrl));
   if (valid) {
-    // An unusable watch secret only turns the watch link off here (the host can
-    // turn it on again); it never costs the host secret.
-    if (value.spectatorSecret !== undefined && !isString(value.spectatorSecret)) {
-      const { spectatorSecret: _spectatorSecret, ...rest } = value;
-      return rest as HostRecovery;
+    let cleaned = value as HostRecovery;
+    // An unusable watch secret or hostDeviceId never costs the host secret.
+    if (cleaned.spectatorSecret !== undefined && !isString(cleaned.spectatorSecret)) {
+      const { spectatorSecret: _spectatorSecret, ...rest } = cleaned;
+      cleaned = rest;
     }
-    return value as HostRecovery;
+    if (cleaned.hostDeviceId !== undefined && !isString(cleaned.hostDeviceId)) {
+      const { hostDeviceId: _hostDeviceId, ...rest } = cleaned;
+      cleaned = rest;
+    }
+    return cleaned;
   }
   // The host secret cannot be recreated, so keep a copy before a new room replaces it.
   quarantineRaw(HOST_RECOVERY_KEY, stored.raw, reasonForInvalid(stored.value, SESSION_SCHEMA_VERSION));
@@ -66,7 +78,12 @@ export function saveHostRecovery(value: HostRecovery): boolean {
 }
 
 export function clearHostRecovery(): void {
-  if (typeof localStorage !== "undefined") localStorage.removeItem(HOST_RECOVERY_KEY);
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.removeItem(HOST_RECOVERY_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
 }
 
 export function loadGuestSession(publicId?: string): GuestSession | null {
@@ -85,13 +102,51 @@ export function loadGuestSession(publicId?: string): GuestSession | null {
 }
 
 export function saveGuestSession(value: GuestSession): void {
-  if (typeof sessionStorage !== "undefined") {
+  if (typeof sessionStorage === "undefined") return;
+  try {
     sessionStorage.setItem(GUEST_SESSION_KEY, JSON.stringify(value));
+  } catch {
+    // The active guest session still works in memory when sessionStorage is unavailable.
   }
 }
 
 export function clearGuestSession(): void {
-  if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(GUEST_SESSION_KEY);
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.removeItem(GUEST_SESSION_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
+}
+
+export function loadWatchCredentials(publicId?: string): WatchCredentials | null {
+  const value = parseStored<Partial<WatchCredentials>>(
+    typeof sessionStorage === "undefined" ? undefined : sessionStorage,
+    WATCH_CREDENTIALS_KEY
+  );
+  return isString(value?.publicId) &&
+    isString(value?.spectatorSecret) &&
+    (!publicId || value.publicId === publicId)
+    ? { publicId: value.publicId, spectatorSecret: value.spectatorSecret }
+    : null;
+}
+
+export function saveWatchCredentials(value: WatchCredentials): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(WATCH_CREDENTIALS_KEY, JSON.stringify(value));
+  } catch {
+    // Watching still works in memory; a reload will need the original watch link.
+  }
+}
+
+export function clearWatchCredentials(): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.removeItem(WATCH_CREDENTIALS_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
 }
 
 /**
@@ -180,10 +235,17 @@ export function saveRoomHistoryCredential(value: RoomHistoryCredential): void {
 }
 
 export function getHostControllerId(createId: () => string): string {
-  if (typeof sessionStorage === "undefined") return createId();
-  const existing = sessionStorage.getItem(HOST_CONTROLLER_KEY);
-  if (existing) return existing;
-  const created = createId();
-  sessionStorage.setItem(HOST_CONTROLLER_KEY, created);
-  return created;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      const existing = sessionStorage.getItem(HOST_CONTROLLER_KEY);
+      if (existing) return existing;
+      const created = createId();
+      sessionStorage.setItem(HOST_CONTROLLER_KEY, created);
+      return created;
+    } catch {
+      // Fall back to a stable in-memory id when sessionStorage is blocked.
+    }
+  }
+  fallbackHostControllerId ??= createId();
+  return fallbackHostControllerId;
 }

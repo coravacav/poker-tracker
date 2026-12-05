@@ -10,7 +10,8 @@ import {
   GUEST_SESSION_KEY,
   saveGuestSession,
   saveHostRecovery,
-  saveRoomHistoryCredential
+  saveRoomHistoryCredential,
+  WATCH_CREDENTIALS_KEY
 } from "../session/sessionPersistence";
 import { createDefaultGameState } from "../state/seedGame";
 import type {
@@ -358,15 +359,24 @@ describe("realtime sharing UI", () => {
     await waitFor(() => expect(setHostPlayer).toHaveBeenCalledWith(expect.objectContaining({
       publicId: "room_public_123456",
       hostSecret: "host_abcdefghijklmnopqrstuvwxyz0123456789",
+      controllerId: expect.any(String),
       playerId: first!.id
     })));
     fireEvent.change(within(seats).getByRole("combobox", { name: `Move ${second!.name}’s phone` }), {
       target: { value: third!.id }
     });
-    await waitFor(() => expect(assignSeat).toHaveBeenCalledWith(expect.objectContaining({ guestId, playerId: third!.id })));
+    await waitFor(() => expect(assignSeat).toHaveBeenCalledWith(expect.objectContaining({
+      controllerId: expect.any(String),
+      guestId,
+      playerId: third!.id
+    })));
     fireEvent.click(within(seats).getByRole("button", { name: `Release ${second!.name}’s seat` }));
     await waitFor(() =>
-      expect(releaseSeat).toHaveBeenCalledWith(expect.objectContaining({ guestId, playerId: second!.id })));
+      expect(releaseSeat).toHaveBeenCalledWith(expect.objectContaining({
+        controllerId: expect.any(String),
+        guestId,
+        playerId: second!.id
+      })));
   });
 
   it("counts waiting guest requests on the sharing button until the host decides", async () => {
@@ -897,6 +907,36 @@ describe("realtime sharing UI", () => {
       expect(await screen.findByText(/Riley/)).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Ready for poker night?" })).not.toBeInTheDocument();
     });
+
+    it("strips the watch secret from the URL, recovers on reload, and clears it on leave", async () => {
+      const fake = fakeTransport();
+      window.history.replaceState(null, "", watchHash);
+      const first = render(<App roomTransport={fake.transport} />);
+
+      await waitFor(() => expect(window.location.hash).toBe("#/watch/room_public_123456"));
+      expect(JSON.parse(sessionStorage.getItem(WATCH_CREDENTIALS_KEY) ?? "null")).toEqual({
+        publicId: "room_public_123456",
+        spectatorSecret: "watch_abcdefghijklmnopqrstuvwxyz0123456789"
+      });
+      act(() => fake.emitSpectator(spectatorProjection(watchedState())));
+      expect(await screen.findByText("Spectating")).toBeInTheDocument();
+      first.unmount();
+
+      // Reloading on the stripped #/watch/<publicId> hash recovers the secret from sessionStorage.
+      const second = render(<App roomTransport={fake.transport} />);
+      act(() => fake.emitSpectator(spectatorProjection(watchedState())));
+      expect(await screen.findByText("Spectating")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+      expect(sessionStorage.getItem(WATCH_CREDENTIALS_KEY)).toBeNull();
+      second.unmount();
+
+      // Opening #/watch/<publicId> in a fresh tab with no stored secret shows an invalid link screen.
+      window.history.replaceState(null, "", "/#/watch/room_public_123456");
+      render(<App roomTransport={fake.transport} />);
+      expect(await screen.findByRole("heading", { name: "Invitation unavailable" })).toBeInTheDocument();
+      expect(screen.getByText(/watch link is not available in this browser tab/i)).toBeInTheDocument();
+    });
   });
 
   it("restores a guest after tab storage is discarded", async () => {
@@ -1077,9 +1117,93 @@ describe("realtime sharing UI", () => {
       ).toBe(fake.endRoom.mock.calls[0]![0].clientActionId);
       fireEvent.click(retry);
 
-      await waitFor(() => expect(fake.endRoom).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fake.endRoom).toHaveBeenCalledTimes(2));
       const [first, second] = fake.endRoom.mock.calls.map(([args]) => args.clientActionId);
       expect(second).toBe(first);
+    });
+
+    it("preserves recovery_required when an active room update arrives after a failed end", async () => {
+      const local = createDefaultGameState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+      saveHostRecovery(hostRecovery(local.localGameId));
+      const fake = fakeTransport(local);
+      fake.endRoom.mockRejectedValueOnce(new Error("network unavailable"));
+      renderGameApp(fake.transport);
+      act(() => fake.emitHost(hostProjection(local, "active", 1)));
+
+      fireEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+      expect(await screen.findByRole("button", { name: "Retry final sync" })).toBeInTheDocument();
+
+      // An active room subscription update arrives while recovery is required; it must not clear recovery mode.
+      act(() => fake.emitHost(hostProjection(local, "active", 2)));
+      expect(screen.getByRole("button", { name: "Retry final sync" })).toBeInTheDocument();
+      expect(screen.getAllByText(/Final synchronization was not confirmed/).length).toBeGreaterThan(0);
+    });
+
+    it("sends an immediate guest heartbeat when connected and keeps the request confirmation across room updates", async () => {
+      const remote = createDefaultGameState();
+      const fake = fakeTransport(remote);
+      // Do not emit from subscribeToConnection synchronously so this proves useGuestSession sends the immediate heartbeat.
+      fake.transport.subscribeToConnection = () => () => undefined;
+      saveRoomHistoryCredential({
+        schemaVersion: 1,
+        publicId: "room_public_123456",
+        role: "guest",
+        secret: "guest_abcdefghijklmnopqrstuvwxyz0123456789",
+        roomName: "Poker Night",
+        joinedAt: Date.now(),
+        displayName: "Observer"
+      });
+      window.history.replaceState(null, "", "/#/room/room_public_123456");
+
+      renderGameApp(fake.transport);
+      await waitFor(() => expect(fake.heartbeat).toHaveBeenCalledTimes(1));
+
+      act(() => fake.emitGuest({ ...projection(remote), displayName: "Observer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Request transaction" }));
+      const drawer = await screen.findByRole("dialog", { name: "Request transaction" });
+      fireEvent.click(within(drawer).getByRole("button", { name: "Send request" }));
+      expect(await screen.findByText("Request sent to the host for approval.")).toBeInTheDocument();
+
+      // A subsequent guest room update must not erase the confirmation notice.
+      act(() => fake.emitGuest({ ...projection(remote), version: 2, displayName: "Observer" }));
+      expect(screen.getByText("Request sent to the host for approval.")).toBeInTheDocument();
+    });
+
+    it("buffers hosted game name edits until blur or Enter and locks host-only setup controls", async () => {
+      const local = createDefaultGameState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+      saveHostRecovery(hostRecovery(local.localGameId));
+      const fake = fakeTransport(local);
+      renderGameApp(fake.transport);
+      act(() => fake.emitHost(hostProjection(local, "active", 1)));
+
+      fireEvent.click(await screen.findByTitle("Close"));
+      fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+
+      // Import and Archive-reset are disabled while hosting.
+      expect(await screen.findByRole("button", { name: "Import JSON or backup" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Archive and start new game" })).toBeDisabled();
+
+      // Typing in Game does not dispatch applyAction on every keystroke; blur commits once.
+      const gameInput = screen.getByRole("textbox", { name: "Game" });
+      fireEvent.focus(gameInput);
+      fireEvent.change(gameInput, { target: { value: "Friday" } });
+      fireEvent.change(gameInput, { target: { value: "Friday High Stakes" } });
+      expect(fake.transport.applyAction).not.toHaveBeenCalled();
+
+      fireEvent.blur(gameInput);
+      await waitFor(() =>
+        expect(fake.transport.applyAction).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: { type: "set_game_name", name: "Friday High Stakes" }
+          })
+        )
+      );
+
+      // When forcedReadOnly (e.g. duplicate controller), the Read-only toggle button is disabled.
+      act(() => fake.emitHost(hostProjection(local, "duplicate", 2)));
+      expect(screen.getByRole("button", { name: "Read-only" })).toBeDisabled();
     });
   });
 
@@ -1213,7 +1337,7 @@ describe("realtime sharing UI", () => {
       act(() => fake.emitGuest(guestRoom(remote)));
       const you = await screen.findByRole("region", { name: "You" });
       expect(within(you).getByRole("list", { name: "Your chips" })).toHaveTextContent(
-        `$40 from the bank` + `Bought $20 from ${other.name}` + `Gave $10 to ${third.name}`
+        ["$40 from the bank", `Bought $20 from ${other.name}`, `Gave $10 to ${third.name}`].join("")
       );
       expect(within(you).getByText("In for $50")).toBeInTheDocument();
       expect(within(you).queryByText(/owe/)).not.toBeInTheDocument();

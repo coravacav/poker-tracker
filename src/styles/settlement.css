@@ -83,7 +83,7 @@
 .guest-management-item {
   padding: 7px 9px;
   border-radius: 8px;
-  background: var(--panel-soft);
+  background: var(--surface-alt);
 }
 
 .guest-request-list h3 {
@@ -96,7 +96,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 10px;
 }
 
@@ -175,7 +175,7 @@
   justify-content: space-between;
   min-height: 38px;
   padding: 8px 10px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .settlement-layout .settlement-line > span:first-child {
@@ -249,7 +249,7 @@
 }
 
 .player-venmo-toggle.has-handle {
-  color: #0074de;
+  color: var(--venmo-ink);
 }
 
 .venmo-handle-field {

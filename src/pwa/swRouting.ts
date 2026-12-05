@@ -12,14 +12,45 @@ export type PrecacheManifest = {
 };
 
 export const CACHE_PREFIX = "poker-tracker-";
+export const PRECACHE_PREFIX = `${CACHE_PREFIX}precache-`;
 
 export function precacheName(version: string) {
-  return `${CACHE_PREFIX}precache-${version}`;
+  return `${PRECACHE_PREFIX}${version}`;
 }
 
-/** Caches this app owns that are not the current precache (older builds, the pre-manifest shell cache). */
-export function staleCacheNames(names: readonly string[], currentCache: string) {
-  return names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== currentCache);
+/**
+ * Caches this app owns that are not the current precache (older builds, the pre-manifest shell cache).
+ * Pass `keepPrevious` to retain the most recent previous precache(s) so open tabs running the prior
+ * build can still load their lazy chunks until they reload.
+ */
+export function staleCacheNames(
+  names: readonly string[],
+  currentCache: string,
+  options?: { keepPrevious?: number }
+) {
+  const keepPrevious = Math.max(0, options?.keepPrevious ?? 0);
+  const owned = names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== currentCache);
+  if (keepPrevious === 0) return owned;
+  const previousPrecaches = owned.filter((name) => name.startsWith(PRECACHE_PREFIX));
+  const kept = new Set(previousPrecaches.slice(-keepPrevious));
+  return owned.filter((name) => !kept.has(name));
+}
+
+/** Whether a navigation response should fall back to the precached app shell (origin/gateway 5xx). */
+export function shouldFallbackNavigationResponse(response: { status: number }): boolean {
+  return response.status >= 500;
+}
+
+/** Same-origin hashed build asset request (used to serve lazy chunks from a retained previous precache). */
+export function isBuildAssetRequest(
+  request: Pick<RoutableRequest, "method" | "url">,
+  scope: { origin: string; base: string }
+): boolean {
+  if (request.method !== "GET") return false;
+  const url = new URL(request.url);
+  if (url.origin !== scope.origin || url.search) return false;
+  const prefix = scope.base.endsWith("/") ? scope.base : `${scope.base}/`;
+  return url.pathname.startsWith(`${prefix}assets/`);
 }
 
 export type SwRoute =

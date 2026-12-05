@@ -193,18 +193,14 @@ describe("rebaseable host actions", () => {
     for (const type of [
       "add_transaction",
       "add_transactions",
-      "record_cash_out",
       "replace_cash_out",
       "save_cash_out_draft",
       "clear_cash_out_draft",
       "void_transaction",
       "flip_transaction",
-      "pin_settlement_payment",
-      "set_settlement_pin_status",
       "unpin_settlement_payment",
       "clear_settlement_pins",
-      "set_game_name",
-      "rename_player"
+      "set_game_name"
     ]) {
       expect(isRebaseableHostedAction({ type })).toBe(true);
     }
@@ -216,6 +212,11 @@ describe("rebaseable host actions", () => {
       "reorder_players",
       "move_player_to_seat",
       "move_table_seat",
+      "set_currency",
+      "rename_player",
+      "record_cash_out",
+      "pin_settlement_payment",
+      "set_settlement_pin_status",
       "replace_state_from_import",
       "reset_game"
     ]) {

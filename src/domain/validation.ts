@@ -362,9 +362,24 @@ export function validatePersistedState(value: unknown): value is AnyPersistedGam
     new Set(
       candidate.settings.chipDenominations.map((item) => item.colorHex.toLowerCase())
     ).size === candidate.settings.chipDenominations.length;
-  const persistedPlayerIds = new Set(
-    Array.isArray(candidate.players) ? candidate.players.map((player) => player.id) : []
-  );
+  const isObject = (item: unknown): item is Record<string, unknown> =>
+    item !== null && typeof item === "object";
+  const playersAreObjects =
+    Array.isArray(candidate.players) && candidate.players.every(isObject);
+  const transactionsAreObjects =
+    Array.isArray(candidate.transactions) && candidate.transactions.every(isObject);
+  if (!playersAreObjects || !transactionsAreObjects) {
+    return false;
+  }
+  const players = candidate.players as Array<Record<string, unknown>>;
+  const transactions = candidate.transactions as Array<Record<string, unknown>>;
+  const persistedPlayerIds = new Set(players.map((player) => player.id));
+  if (
+    persistedPlayerIds.size !== players.length ||
+    new Set(transactions.map((transaction) => transaction.id)).size !== transactions.length
+  ) {
+    return false;
+  }
 
   return (
     schemaVersion >= 1 &&
@@ -377,6 +392,8 @@ export function validatePersistedState(value: unknown): value is AnyPersistedGam
     Array.isArray(candidate.transactions) &&
     isValidCurrencyForSchema(schemaVersion, candidate.settings.currencyCode) &&
     typeof candidate.settings.defaultBuyInCents === "number" &&
+    Number.isSafeInteger(candidate.settings.defaultBuyInCents) &&
+    candidate.settings.defaultBuyInCents >= 0 &&
     typeof candidate.settings.gameName === "string" &&
     typeof candidate.settings.createdAt === "string" &&
     (isLegacySettings || isV2Settings || hasCurrentSettings) &&
@@ -386,14 +403,16 @@ export function validatePersistedState(value: unknown): value is AnyPersistedGam
         candidate.cashOutDrafts.every((draft) => persistedPlayerIds.has(draft.playerId)) &&
         new Set(candidate.cashOutDrafts.map((draft) => draft.playerId)).size ===
           candidate.cashOutDrafts.length)) &&
-    candidate.players.every(
+    players.every(
       (player) =>
         typeof player.id === "string" &&
         typeof player.name === "string" &&
         typeof player.seatIndex === "number" &&
+        Number.isInteger(player.seatIndex) &&
+        player.seatIndex >= 0 &&
         typeof player.isActive === "boolean"
     ) &&
-    candidate.transactions.every((transaction) => {
+    transactions.every((transaction) => {
       const basic =
         typeof transaction.id === "string" &&
         typeof transaction.type === "string" &&
@@ -417,8 +436,8 @@ export function validatePersistedState(value: unknown): value is AnyPersistedGam
       // Unusable agreement metadata is dropped on load (see agreementMetadata.ts),
       // never a reason to reject the save.
       const structuralError = validateTransaction(
-        withoutAgreementMetadata(transaction as Transaction),
-        candidate.players as Player[]
+        withoutAgreementMetadata(transaction as unknown as Transaction),
+        players as unknown as Player[]
       );
       if (structuralError) return false;
       if (

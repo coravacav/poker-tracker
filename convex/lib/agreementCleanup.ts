@@ -86,28 +86,38 @@ export async function cancelRoomAgreements(
  * answers next would not be the person the proposer asked. With `heldBy`,
  * only entries that phone was asked to answer (it held the seat when they
  * were sent); entries sent while the seat had no phone stay with the host.
+ * With `includeBounced`, bounced and returned entries aimed at the seat are
+ * cancelled too (the seat's player changed, so recording them is no longer right).
  */
 export async function cancelSeatAgreements(
   ctx: MutationCtx,
   roomId: Id<"rooms">,
   playerId: string,
-  options: { heldBy?: Id<"roomGuests"> } = {}
+  options: { heldBy?: Id<"roomGuests">; includeBounced?: boolean } = {}
 ) {
   const now = Date.now();
-  const aimed = await ctx.db
-    .query("roomAgreements")
-    .withIndex("by_room_id_and_status_and_counterparty_player_id", (index) =>
-      index.eq("roomId", roomId).eq("status", "open").eq("counterpartyPlayerId", playerId)
-    )
-    .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
-  const witnessed = await ctx.db
-    .query("roomAgreements")
-    .withIndex("by_room_id_and_status_and_witness_player_id", (index) =>
-      index.eq("roomId", roomId).eq("status", "open").eq("witnessPlayerId", playerId)
-    )
-    .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
-  const rows = [...aimed, ...witnessed].filter(
-    (agreement) => options.heldBy === undefined || agreement.seatGuestId === options.heldBy
+  const rows: Doc<"roomAgreements">[] = [];
+  for (const status of statusesFor(options)) {
+    const aimed = await ctx.db
+      .query("roomAgreements")
+      .withIndex("by_room_id_and_status_and_counterparty_player_id", (index) =>
+        index.eq("roomId", roomId).eq("status", status).eq("counterpartyPlayerId", playerId)
+      )
+      .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
+    const witnessed = await ctx.db
+      .query("roomAgreements")
+      .withIndex("by_room_id_and_status_and_witness_player_id", (index) =>
+        index.eq("roomId", roomId).eq("status", status).eq("witnessPlayerId", playerId)
+      )
+      .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
+    rows.push(...aimed, ...witnessed);
+  }
+  await cancelRows(
+    ctx,
+    rows.filter(
+      (agreement) => options.heldBy === undefined || agreement.seatGuestId === options.heldBy
+    ),
+    "counterparty_seat_lost",
+    now
   );
-  await cancelRows(ctx, rows, "counterparty_seat_lost", now);
 }

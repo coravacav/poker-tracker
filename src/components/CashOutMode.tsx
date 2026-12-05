@@ -1,5 +1,5 @@
 import { BadgeDollarSign, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import {
   activeCashOutsForPlayer,
@@ -30,36 +30,180 @@ type CashOutModeProps = {
   denominations: ChipDenomination[];
   dispatch: Dispatch<GameAction>;
   drafts: CashOutDraft[];
+  hostingSharedRoom?: boolean;
+  inputReadOnly?: boolean;
   players: Player[];
   readOnly: boolean;
   summaries: PlayerLedgerSummary[];
   transactions: Transaction[];
 };
 
+type LocalDraftOverride = {
+  lines: ChipCountLine[];
+  correctingTransactionId?: string;
+} | null;
+
+const HOSTED_DRAFT_SYNC_DELAY_MS = 600;
+
+function draftsMatch(a: CashOutDraft | undefined, b: LocalDraftOverride): boolean {
+  if (b === null) return a === undefined;
+  if (!a) return false;
+  if ((a.correctingTransactionId ?? undefined) !== (b.correctingTransactionId ?? undefined)) {
+    return false;
+  }
+  if (a.lines.length !== b.lines.length) return false;
+  return a.lines.every(
+    (line, index) =>
+      line.denominationId === b.lines[index]?.denominationId &&
+      line.count === b.lines[index]?.count &&
+      line.valueCents === b.lines[index]?.valueCents
+  );
+}
+
 export function CashOutMode({
   bankSummary,
   denominations,
   dispatch,
   drafts,
+  hostingSharedRoom = false,
+  inputReadOnly,
   players,
   readOnly,
   summaries,
   transactions
 }: CashOutModeProps) {
   const formatCurrency = useFormatCurrency();
+  const fieldsReadOnly = inputReadOnly ?? readOnly;
   const [rawInputs, setRawInputs] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [localDraftOverrides, setLocalDraftOverrides] = useState<Record<string, LocalDraftOverride>>({});
+  const localDraftOverridesRef = useRef(localDraftOverrides);
+  localDraftOverridesRef.current = localDraftOverrides;
+  const pendingSyncPlayersRef = useRef<Set<string>>(new Set());
+  const syncTimersRef = useRef<Map<string, number>>(new Map());
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
+
   const summaryByPlayer = useMemo(
     () => new Map(summaries.map((summary) => [summary.playerId, summary])),
     [summaries]
   );
-  const draftByPlayer = useMemo(
+  const propsDraftByPlayer = useMemo(
     () => new Map(drafts.map((draft) => [draft.playerId, draft])),
     [drafts]
   );
+  const effectiveDrafts = useMemo(() => {
+    if (!hostingSharedRoom || Object.keys(localDraftOverrides).length === 0) {
+      return drafts;
+    }
+    const merged = new Map(drafts.map((draft) => [draft.playerId, draft]));
+    for (const [playerId, override] of Object.entries(localDraftOverrides)) {
+      if (override === null) {
+        merged.delete(playerId);
+      } else {
+        merged.set(playerId, {
+          playerId,
+          lines: override.lines,
+          correctingTransactionId: override.correctingTransactionId
+        });
+      }
+    }
+    return Array.from(merged.values());
+  }, [drafts, hostingSharedRoom, localDraftOverrides]);
+  const draftByPlayer = useMemo(
+    () => new Map(effectiveDrafts.map((draft) => [draft.playerId, draft])),
+    [effectiveDrafts]
+  );
   const overview = useMemo(
-    () => getCashOutOverview(players, transactions, drafts, denominations, bankSummary),
-    [bankSummary, denominations, drafts, players, transactions]
+    () => getCashOutOverview(players, transactions, effectiveDrafts, denominations, bankSummary),
+    [bankSummary, denominations, effectiveDrafts, players, transactions]
+  );
+
+  const cancelSyncTimer = useCallback((playerId: string) => {
+    const existing = syncTimersRef.current.get(playerId);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      syncTimersRef.current.delete(playerId);
+    }
+  }, []);
+
+  const flushPlayerDraft = useCallback((playerId: string) => {
+    cancelSyncTimer(playerId);
+    if (!pendingSyncPlayersRef.current.has(playerId)) return;
+    if (readOnlyRef.current) return;
+    const override = localDraftOverridesRef.current[playerId];
+    if (override === undefined) {
+      pendingSyncPlayersRef.current.delete(playerId);
+      return;
+    }
+    pendingSyncPlayersRef.current.delete(playerId);
+    if (override === null) {
+      dispatchRef.current({ type: "clear_cash_out_draft", playerId });
+    } else {
+      dispatchRef.current({
+        type: "save_cash_out_draft",
+        draft: {
+          playerId,
+          lines: override.lines,
+          correctingTransactionId: override.correctingTransactionId
+        }
+      });
+    }
+  }, [cancelSyncTimer]);
+
+  // Flush any hosted draft whose blur or debounce fired while a previous mutation was in flight.
+  useEffect(() => {
+    if (!hostingSharedRoom || readOnly) return;
+    for (const playerId of Array.from(pendingSyncPlayersRef.current)) {
+      if (!syncTimersRef.current.has(playerId)) {
+        flushPlayerDraft(playerId);
+        break;
+      }
+    }
+  }, [flushPlayerDraft, hostingSharedRoom, readOnly]);
+
+  // Drop local overrides once the room state catches up or the player's final cash-out is recorded.
+  useEffect(() => {
+    if (!hostingSharedRoom) {
+      if (Object.keys(localDraftOverridesRef.current).length > 0) {
+        setLocalDraftOverrides({});
+      }
+      pendingSyncPlayersRef.current.clear();
+      return;
+    }
+    setLocalDraftOverrides((current) => {
+      const entries = Object.entries(current);
+      if (entries.length === 0) return current;
+      let changed = false;
+      const next: Record<string, LocalDraftOverride> = {};
+      for (const [playerId, override] of entries) {
+        const propsDraft = propsDraftByPlayer.get(playerId);
+        const recorded =
+          Boolean(currentFinalCashOutForPlayer(transactions, playerId)) &&
+          !propsDraft?.correctingTransactionId;
+        if (
+          !pendingSyncPlayersRef.current.has(playerId) &&
+          (recorded || draftsMatch(propsDraft, override))
+        ) {
+          changed = true;
+          continue;
+        }
+        next[playerId] = override;
+      }
+      return changed ? next : current;
+    });
+  }, [hostingSharedRoom, propsDraftByPlayer, transactions]);
+
+  useEffect(
+    () => () => {
+      for (const timer of syncTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      syncTimersRef.current.clear();
+    },
+    []
   );
 
   function visibleLinesFor(playerId: string): ChipCountLine[] {
@@ -123,6 +267,36 @@ export function CashOutMode({
         item.denominationId === line.denominationId ? { ...item, count } : item
       )
     );
+    const playerError = validateRawPlayerInputs(playerId, nextRawInputs);
+    setPlayerError(playerId, playerError);
+
+    if (hostingSharedRoom) {
+      const nextOverride: LocalDraftOverride =
+        nextLines.length === 0 && !currentDraft?.correctingTransactionId
+          ? null
+          : {
+              lines: nextLines,
+              correctingTransactionId: currentDraft?.correctingTransactionId
+            };
+      localDraftOverridesRef.current = {
+        ...localDraftOverridesRef.current,
+        [playerId]: nextOverride
+      };
+      setLocalDraftOverrides(localDraftOverridesRef.current);
+      pendingSyncPlayersRef.current.add(playerId);
+      cancelSyncTimer(playerId);
+      if (!playerError) {
+        syncTimersRef.current.set(
+          playerId,
+          window.setTimeout(() => {
+            syncTimersRef.current.delete(playerId);
+            flushPlayerDraft(playerId);
+          }, HOSTED_DRAFT_SYNC_DELAY_MS)
+        );
+      }
+      return;
+    }
+
     if (nextLines.length === 0 && !currentDraft?.correctingTransactionId) {
       dispatch({ type: "clear_cash_out_draft", playerId });
     } else {
@@ -135,11 +309,17 @@ export function CashOutMode({
         }
       });
     }
-    setPlayerError(playerId, validateRawPlayerInputs(playerId, nextRawInputs));
   }
 
   function clearDraft(playerId: string) {
     if (!window.confirm("Clear this saved chip count draft?")) return;
+    cancelSyncTimer(playerId);
+    pendingSyncPlayersRef.current.delete(playerId);
+    setLocalDraftOverrides((current) => {
+      if (!(playerId in current)) return current;
+      const { [playerId]: _removed, ...rest } = current;
+      return rest;
+    });
     dispatch({ type: "clear_cash_out_draft", playerId });
     setRawInputs((current) =>
       Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`${playerId}:`)))
@@ -173,6 +353,10 @@ export function CashOutMode({
       setPlayerError(player.id, validationError);
       return;
     }
+
+    // Cancel any queued draft sync for this player before recording the final count.
+    cancelSyncTimer(player.id);
+    pendingSyncPlayersRef.current.delete(player.id);
 
     if (draft?.correctingTransactionId) {
       const original = transactions.find(
@@ -306,10 +490,15 @@ export function CashOutMode({
                           <span className="chip-unit-value">{formatCurrency(line.valueCents)}</span>
                           <input
                             aria-label={`${player.name} ${line.label} chip count`}
-                            disabled={readOnly}
+                            disabled={fieldsReadOnly}
                             inputMode="numeric"
                             value={rawInputs[inputKey] ?? (line.count > 0 ? String(line.count) : "")}
                             placeholder="0"
+                            onBlur={() => {
+                              if (hostingSharedRoom && !errors[player.id]) {
+                                flushPlayerDraft(player.id);
+                              }
+                            }}
                             onChange={(event) => updateCount(player.id, line, event.currentTarget.value)}
                           />
                           <strong>{formatCurrency(chipCountLineTotalCents(line))}</strong>

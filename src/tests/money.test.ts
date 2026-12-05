@@ -11,6 +11,12 @@ import {
 } from "../domain/money";
 
 describe("money", () => {
+  it("rejects amounts beyond the safe integer range of cents", () => {
+    expect(parseMoneyToCents("90071992547409.91")).toBe(9_007_199_254_740_991);
+    expect(parseMoneyToCents("90071992547409.92")).toBeNull();
+    expect(parseMoneyToCents("99999999999999999999")).toBeNull();
+  });
+
   it("parses whole and decimal dollar values", () => {
     expect(parseMoneyToCents("$20")).toBe(2000);
     expect(parseMoneyToCents("20")).toBe(2000);

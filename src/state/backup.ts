@@ -72,7 +72,8 @@ export function downloadText(filename: string, text: string, type = "application
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
-  URL.revokeObjectURL(url);
+  // Revoking right away can abort the download in Safari/iOS WebKit.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function exportFullBackup(currentGame: GameState | null, now = new Date()): Promise<void> {

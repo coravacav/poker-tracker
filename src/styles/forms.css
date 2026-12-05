@@ -142,11 +142,11 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  border: 1px solid rgba(14, 44, 32, 0.18);
+  border: 1px solid var(--preview-border);
   border-radius: 8px;
   padding: 10px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 8px 20px rgba(1, 32, 21, 0.08);
+  background: var(--seat-bg);
+  box-shadow: var(--shadow-soft);
 }
 
 .preview-card-heading {

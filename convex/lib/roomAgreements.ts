@@ -17,6 +17,7 @@
 // through commitRoomAction as a server-authored write, so the host's
 // in-flight actions still rebase over it.
 import type { GameState, Transaction, TransactionConfirmation } from "../../src/domain/pokerTypes";
+import { formatPlainCurrency } from "../../src/domain/money";
 import { applyHostedAction, MAX_ROOM_ACTIONS } from "../../src/session/roomProtocol";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -28,9 +29,10 @@ import {
 } from "./agreementCleanup";
 import { validIdentifier } from "./capabilities";
 import { creationLimiter } from "./creationLimits";
-import { requireGuest, requireHost } from "./roomAccess";
+import { requireActiveHostController, requireGuest } from "./roomAccess";
 import { commitRoomAction } from "./roomActions";
 import { fail } from "./roomErrors";
+import { rejectPendingGuestRequests } from "./roomGuests";
 import {
   agreementPlayerName,
   guestAnswerBlock,
@@ -251,7 +253,11 @@ export async function proposeRoomAgreement(
     args.amountCents <= 0 ||
     args.amountCents > MAX_AGREEMENT_CENTS
   ) {
-    fail("INVALID_ARGUMENT", "Enter an amount between $0.01 and $10,000.");
+    const currencyCode = (room.state as GameState).settings.currencyCode;
+    fail(
+      "INVALID_ARGUMENT",
+      `Enter an amount between ${formatPlainCurrency(1, currencyCode)} and ${formatPlainCurrency(MAX_AGREEMENT_CENTS, currencyCode)}.`
+    );
   }
   if (args.note !== undefined && args.note.length > MAX_NOTE_LENGTH * 2) {
     fail("INVALID_ARGUMENT", "Keep the note under 200 characters.");
@@ -469,11 +475,12 @@ async function requireHostController(
   ctx: MutationCtx,
   args: { publicId: string; hostSecret: string; controllerId: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
-  requireActiveRoom(room);
-  if (room.hostControllerId !== args.controllerId) {
-    fail("DUPLICATE_CONTROLLER", "Another tab controls this hosted room.");
-  }
+  const { room } = await requireActiveHostController(
+    ctx,
+    args.publicId,
+    args.hostSecret,
+    args.controllerId
+  );
   return room;
 }
 
@@ -549,6 +556,13 @@ export async function hostResolveBouncedRoomAgreement(
     await ctx.db.patch(agreement._id, { status: "returned", hostDismissedAt: Date.now() });
     return { status: "bounced", reason: null };
   }
+  // A seat archived since the bounce is no longer at the table to record against.
+  if (
+    !isActiveSeat(room, agreement.proposerPlayerId) ||
+    (agreement.kind !== "bank" && !isActiveSeat(room, agreement.counterpartyPlayerId))
+  ) {
+    return await close(ctx, agreement, { status: "cancelled", closedReason: "invalid" });
+  }
   const state = room.state as GameState;
   return await recordAgreement(
     ctx,
@@ -577,7 +591,7 @@ export async function expireRoomAgreement(
   args: { agreementId: Id<"roomAgreements"> }
 ) {
   const agreement = await ctx.db.get("roomAgreements", args.agreementId);
-  if (!agreement || agreement.status !== "open") return null;
+  if (agreement?.status !== "open") return null;
   const remaining = agreement.expiresAt - Date.now();
   if (remaining > 0) {
     await ctx.scheduler.runAfter(remaining, internal.rooms.expireAgreement, args);
@@ -587,10 +601,15 @@ export async function expireRoomAgreement(
   return null;
 }
 
-/** Closes a room's open and bounced agreements once it is no longer active (lifecycle expiry). */
+/**
+ * Closes a room's open and bounced agreements, and rejects its pending guest
+ * requests, once it is no longer active (lifecycle expiry). Run in its own
+ * transaction so the lifecycle batch's budget is unaffected.
+ */
 export async function closeInactiveRoomAgreements(ctx: MutationCtx, args: { roomId: Id<"rooms"> }) {
   const room = await ctx.db.get("rooms", args.roomId);
   if (!room || room.status === "active") return null;
   await cancelRoomAgreements(ctx, room._id, "ended", { includeBounced: true });
+  await rejectPendingGuestRequests(ctx, { roomId: room._id }, room.endedAt ?? Date.now());
   return null;
 }

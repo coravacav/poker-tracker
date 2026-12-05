@@ -20,8 +20,13 @@ export default defineSchema({
     endedAt: v.optional(v.number()),
     hostSecretHash: v.string(),
     inviteSecretHash: v.string(),
+    // Active invite secret (never exposed unauthenticated; synced to paired
+    // host devices and, while joining is open, to seated/connected guests for QR sharing).
+    inviteSecret: v.optional(v.string()),
     // Verifier for the read-only watch link; absent while the link is off.
     spectatorSecretHash: v.optional(v.string()),
+    // Active watch link secret (synced to paired host devices and guests for QR sharing; cleared when turned off or pruned).
+    spectatorSecret: v.optional(v.string()),
     // The player id of the host's own seat ("This is me"); guests can't claim
     // it. Absent until the host picks one; ignored while that player is not
     // an active player.
@@ -37,6 +42,10 @@ export default defineSchema({
     // to seat it on the host's seat. Cleared once used.
     hostPhoneLinkHash: v.optional(v.string()),
     hostPhoneLinkExpiresAt: v.optional(v.number()),
+    // A one-time link (verifier and expiry) the host opens on another device
+    // (such as their phone) to pair it as a full dual-host controller. Cleared once used.
+    hostDeviceLinkHash: v.optional(v.string()),
+    hostDeviceLinkExpiresAt: v.optional(v.number()),
     // "Players confirm each other": seated guests record give/buy/bank entries
     // by agreeing between themselves (roomAgreements). Rooms the current
     // client creates start with it on; absent means off (host approves).
@@ -126,14 +135,31 @@ export default defineSchema({
     // The host's own phone, seated on the host's seat through the host's
     // one-time phone link. Only such a phone ever holds the host's seat.
     hostPhone: v.optional(v.boolean()),
-    // Deprecated: per-phone release blocks, superseded by
-    // rooms.releasedSeatPlayerIds. No longer written or read.
+    // Legacy per-phone release blocks, superseded by rooms.releasedSeatPlayerIds.
+    // No longer added to; still read (and cleared as a phone takes a seat) for
+    // rooms that have them (see legacyReleasedSeats in convex/lib/roomSeats.ts).
     hostReleasedPlayerIds: v.optional(v.array(v.string()))
   })
     .index("by_room_id", ["roomId"])
     .index("by_room_id_and_guest_secret_hash", ["roomId", "guestSecretHash"])
     .index("by_room_id_and_revoked_at", ["roomId", "revokedAt"])
     .index("by_room_id_and_player_id", ["roomId", "playerId"]),
+
+  // Additional devices paired as full dual-host controllers for a room (e.g. the
+  // host's phone alongside their laptop). Each device holds its own revocable
+  // host secret verifier and its own tab-scoped controllerId, so laptop and phone
+  // can both control the room seamlessly at the same time.
+  roomHostDevices: defineTable({
+    roomId: v.id("rooms"),
+    label: v.string(),
+    hostSecretHash: v.string(),
+    controllerId: v.string(),
+    pairedAt: v.number(),
+    revokedAt: v.optional(v.number())
+  })
+    .index("by_room_id", ["roomId"])
+    .index("by_room_id_and_host_secret_hash", ["roomId", "hostSecretHash"])
+    .index("by_room_id_and_revoked_at", ["roomId", "revokedAt"]),
 
   processedActions: defineTable({
     roomId: v.id("rooms"),
@@ -160,8 +186,7 @@ export default defineSchema({
     createdAt: v.number(),
     notify: v.boolean()
   })
-    .index("by_room_id_and_created_at", ["roomId", "createdAt"])
-    .index("by_room_id_and_version", ["roomId", "version"]),
+    .index("by_room_id_and_created_at", ["roomId", "createdAt"]),
 
   roomNotificationCursors: defineTable({
     roomId: v.id("rooms"),

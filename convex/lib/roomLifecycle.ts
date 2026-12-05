@@ -294,6 +294,17 @@ async function pruneGuestRecords(ctx: MutationCtx, state: BatchState, roomId: Id
           index.eq("roomId", roomId).gte("revokedAt", 0)
         ),
       "deletedGuests"
+    )) &&
+    (await deleteRows(
+      ctx,
+      state,
+      "roomHostDevices",
+      ctx.db
+        .query("roomHostDevices")
+        .withIndex("by_room_id_and_revoked_at", (index) =>
+          index.eq("roomId", roomId).gte("revokedAt", 0)
+        ),
+      "deletedGuests"
     ))
   );
 }
@@ -311,12 +322,19 @@ async function pruneOldRoom(ctx: MutationCtx, state: BatchState, room: Doc<"room
   if (closesWatchLink) await scheduleWatcherPresenceCleanup(ctx, room);
   const markers = {
     ...(detailsDone && room.detailsPrunedAt === undefined ? { detailsPrunedAt: state.now } : {}),
-    ...(closesWatchLink ? { spectatorSecretHash: undefined } : {}),
+    ...(closesWatchLink ? { spectatorSecretHash: undefined, spectatorSecret: undefined } : {}),
     ...(guestsDone && room.guestRecordsPrunedAt === undefined
       ? { guestRecordsPrunedAt: state.now }
       : {})
   };
   if (Object.keys(markers).length > 0) await ctx.db.patch("rooms", room._id, markers);
+  // Guest sessions are gone, so their presence rows go too, in their own
+  // transaction so this batch's budget stays as computed above.
+  if (guestsDone && room.guestRecordsPrunedAt === undefined) {
+    await ctx.scheduler.runAfter(0, internal.rooms.removeGuestPresence, {
+      publicId: room.publicId
+    });
+  }
   return detailsDone && guestsDone;
 }
 

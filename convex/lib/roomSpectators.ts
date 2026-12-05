@@ -7,9 +7,10 @@ import { sanitizeSpectatorState } from "../../src/session/roomProtocol";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { requireHostControl } from "./hostControl";
 import { hashSecret, sameHash, validIdentifier, validSecret } from "./capabilities";
 import { creationLimiter } from "./creationLimits";
-import { requireHost, requireSpectator } from "./roomAccess";
+import { requireSpectator } from "./roomAccess";
 import { fail } from "./roomErrors";
 import { recentPublicEvents } from "./roomNotifications";
 import {
@@ -27,9 +28,9 @@ const SPECTATOR_FEED_EVENTS = 40;
 
 export async function rotateRoomSpectatorLink(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; spectatorSecret: string | null }
+  args: { publicId: string; hostSecret: string; controllerId?: string; spectatorSecret: string | null }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   // A leaked link can always be turned off, even after the game ends (ended
   // rooms stay watchable until pruned); a new link needs an active room.
   if (room.status !== "active" && args.spectatorSecret !== null) {
@@ -51,6 +52,8 @@ export async function rotateRoomSpectatorLink(
     if (
       sameHash(room.hostSecretHash, spectatorSecretHash) ||
       sameHash(room.inviteSecretHash, spectatorSecretHash) ||
+      (room.hostDeviceLinkHash !== undefined && sameHash(room.hostDeviceLinkHash, spectatorSecretHash)) ||
+      (room.hostPhoneLinkHash !== undefined && sameHash(room.hostPhoneLinkHash, spectatorSecretHash)) ||
       guestWithSecret
     ) {
       fail("INVALID_ARGUMENT", "New watch link capability is invalid.");
@@ -58,6 +61,7 @@ export async function rotateRoomSpectatorLink(
   }
   await ctx.db.patch(room._id, {
     spectatorSecretHash,
+    spectatorSecret: args.spectatorSecret ?? undefined,
     ...(room.status === "active" ? { lastActivityAt: Date.now() } : {})
   });
   // Watchers of the old link are gone; the new link counts from zero under
@@ -104,12 +108,14 @@ export async function recordSpectatorHeartbeat(
 ) {
   const room = await requireSpectator(ctx, args.publicId, args.spectatorSecret);
   if (room.status !== "active" || !validIdentifier(args.sessionId)) return null;
-  const watcherId = `watch_${args.sessionId}`;
   const presenceKey = watcherPresenceKey(room.publicId, room.spectatorSecretHash!);
+  // Scoped to this link generation, so a watcher id is only ever in one
+  // presence room and a browser watching many rooms is still recognized.
+  const watcherId = `watch_${presenceKey}_${args.sessionId}`;
   // Watcher ids are picked by the client, so new ones are bounded twice: at
   // most MAX_ROOM_WATCHERS online at once, and a per-room rate of new ids, so
   // the rows a link accumulates stay bounded until it is cleaned up.
-  const known = (await presence.listUser(ctx, watcherId, false, 8)).some(
+  const known = (await presence.listUser(ctx, watcherId, false, 1)).some(
     (entry) => entry.roomId === presenceKey
   );
   if (!known) {

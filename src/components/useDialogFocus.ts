@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
+import type { MouseEvent, PointerEvent } from "react";
 
 const FOCUSABLE = [
   "a[href]",
+  "summary",
   "button:not([disabled])",
   "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
@@ -66,10 +68,33 @@ export function useDialogFocus<T extends HTMLElement>(active: boolean, onClose?:
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      const index = openDialogs.indexOf(dialog);
+      if (index !== -1) openDialogs.splice(index, 1);
       if (previous?.isConnected) previous.focus();
     };
   }, [active]);
 
   return ref;
+}
+
+/** Backdrops whose current press started on the backdrop itself. */
+const pressedBackdrops = new WeakSet<EventTarget>();
+
+/**
+ * Props for a modal or drawer backdrop that close the dialog when the backdrop
+ * itself is clicked. A click whose press began inside the dialog (say, selecting
+ * text in a field and releasing outside) does not count.
+ */
+export function backdropCloseProps(onClose: () => void) {
+  return {
+    onPointerDown(event: PointerEvent<HTMLElement>) {
+      if (event.target === event.currentTarget) pressedBackdrops.add(event.currentTarget);
+      else pressedBackdrops.delete(event.currentTarget);
+    },
+    onClick(event: MouseEvent<HTMLElement>) {
+      const pressed = pressedBackdrops.has(event.currentTarget);
+      pressedBackdrops.delete(event.currentTarget);
+      if (event.target === event.currentTarget && pressed) onClose();
+    }
+  };
 }

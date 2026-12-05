@@ -368,7 +368,15 @@ export function loadSavedGameState(): GameState | null {
     return null;
   }
 
-  if (!validatePersistedState(stored.value)) {
+  let valid: boolean;
+  try {
+    valid = validatePersistedState(stored.value);
+  } catch {
+    // Validation should never throw, but a malformed save must not crash startup.
+    valid = false;
+  }
+
+  if (!valid) {
     // Keep a copy before the next save can replace it; a newer build's save is the usual cause.
     quarantineRaw(
       STORAGE_KEY,
@@ -379,7 +387,7 @@ export function loadSavedGameState(): GameState | null {
   }
 
   try {
-    const state = migratePersistedState(stored.value);
+    const state = migratePersistedState(stored.value as AnyPersistedGameState);
     // The same value reads cleanly again (e.g. after updating), so any earlier copy is redundant.
     releaseQuarantinedRaw(STORAGE_KEY, stored.raw);
     return state;

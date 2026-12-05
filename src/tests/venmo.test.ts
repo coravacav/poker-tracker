@@ -243,7 +243,10 @@ describe("Venmo usernames in the people directory", () => {
       { id: "person_casey", name: "Casey", venmoHandle: "casey-kept" }
     ]);
     let next = 0;
-    const linked = linkGamePlayers(state, directory, NOW, () => `person_new_${(next += 1)}`);
+    const linked = linkGamePlayers(state, directory, NOW, () => {
+      next += 1;
+      return `person_new_${next}`;
+    });
     const handleOf = (name: string) => linked.directory.people.find((person) => person.name === name)?.venmoHandle;
     expect(handleOf("Alex")).toBe("alex-new");
     expect(handleOf("Blair")).toBe("blair-pays");

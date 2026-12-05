@@ -603,6 +603,49 @@ describe("peer agreements: the host", () => {
     expect(agreedEntries((await hostView(test)).state as GameState)).toEqual([]);
   });
 
+  it("cancels a bounced entry when its counterparty seat's player is archived", async () => {
+    const { test, seats } = await createRoom();
+    const agreementId = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
+    await bounce(test, "jon", agreementId);
+    await hostAction(test, (await hostView(test)).version, { type: "archive_player", playerId: seats.jon });
+
+    expect(await agreementRow(test, agreementId)).toMatchObject({
+      status: "cancelled",
+      closedReason: "counterparty_seat_lost"
+    });
+    expect((await hostView(test)).needsHost.bounced).toEqual([]);
+  });
+
+  it("never records a bounced entry against a player who left the table", async () => {
+    const { test, seats } = await createRoom();
+    const agreementId = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
+    await bounce(test, "jon", agreementId);
+    // The proposer's player is no longer active (whatever the route there).
+    await test.run(async (ctx) => {
+      const room = await ctx.db.query("rooms").first();
+      const state = room!.state as GameState;
+      await ctx.db.patch(room!._id, {
+        state: {
+          ...state,
+          players: state.players.map((player) =>
+            player.id === seats.maya ? { ...player, isActive: false } : player
+          )
+        }
+      });
+    });
+
+    expect(await hostResolve(test, agreementId, "record")).toEqual({ status: "cancelled", reason: "invalid" });
+    expect(agreedEntries((await hostView(test)).state as GameState)).toEqual([]);
+  });
+
+  it("names the room's currency in the amount limit", async () => {
+    const { test, seats } = await createRoom();
+    await hostAction(test, 0, { type: "set_currency", currencyCode: "EUR" });
+    await expect(
+      propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon, amountCents: 1_000_001 })
+    ).rejects.toThrow("Enter an amount between 0.01 EUR and 10000.00 EUR.");
+  });
+
   it("lets the proposer cancel an open entry, and no one else", async () => {
     const { test, seats } = await createRoom();
     const agreementId = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });

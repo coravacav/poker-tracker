@@ -14,7 +14,7 @@
 .settlement-list {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfc;
+  background: var(--surface-subtle);
 }
 
 .metric-grid div {
@@ -45,7 +45,7 @@
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 8px;
-  background: #fbfcfc;
+  background: var(--surface-subtle);
 }
 
 dt {
@@ -109,7 +109,7 @@ dd {
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 6px 8px;
-  background: #fbfcfc;
+  background: var(--surface-subtle);
 }
 
 .chip-key-card dt {

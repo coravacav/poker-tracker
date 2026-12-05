@@ -89,6 +89,8 @@ export async function acknowledgeHostNotificationsForRoom(
   if (!Number.isSafeInteger(args.throughVersion) || args.throughVersion < 0) {
     fail("INVALID_ARGUMENT", "Notification version is invalid.");
   }
+  // A pruned room's cursors are gone; recreating one would only leave an orphan row.
+  if (room.detailsPrunedAt !== undefined) return null;
   const throughVersion = Math.min(args.throughVersion, room.version);
   const cursor = await ctx.db
     .query("roomNotificationCursors")
@@ -121,6 +123,8 @@ export async function acknowledgeGuestNotificationsForRoom(
   if (!Number.isSafeInteger(args.throughVersion) || args.throughVersion < 0) {
     fail("INVALID_ARGUMENT", "Notification version is invalid.");
   }
+  // A pruned room's cursors are gone; recreating one would only leave an orphan row.
+  if (room.detailsPrunedAt !== undefined) return null;
   const throughVersion = Math.min(args.throughVersion, room.version);
   const recipientKey = String(guest._id);
   const cursor = await ctx.db

@@ -6,7 +6,7 @@ import { createId } from "../../state/seedGame";
 import { useFormatCurrency } from "../CurrencyContext";
 import { LedgerImpactPreview, TransferPreview } from "../TransferPreview";
 import { TransferQuickAmountButtons } from "../TransferQuickAmountButtons";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 export type TransferDraft = {
   mode: "player_gave" | "player_owes" | "cover_buy_in";
@@ -106,7 +106,11 @@ export function TransferDialog({
     : 0;
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      {...backdropCloseProps(() => setTransferDraft(null))}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -115,6 +119,12 @@ export function TransferDialog({
         aria-modal="true"
         aria-label="Player transaction"
       >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirmTransfer();
+          }}
+        >
         <div className="modal-heading">
           <div>
             <p className="eyebrow">
@@ -137,12 +147,13 @@ export function TransferDialog({
             type="button"
             onClick={() => setTransferDraft(null)}
             title="Close"
+            aria-label="Close"
           >
             <X size={17} />
           </button>
         </div>
 
-        <div className="shape-segments transfer-mode-segments" aria-label="Transfer action">
+        <div className="shape-segments transfer-mode-segments" role="group" aria-label="Transfer action">
           <button
             type="button"
             aria-pressed={transferDraft.mode === "player_gave"}
@@ -303,7 +314,7 @@ export function TransferDialog({
           <button type="button" onClick={() => setTransferDraft(null)}>
             Cancel
           </button>
-          <button className="primary-button" type="button" onClick={confirmTransfer}>
+          <button className="primary-button" type="submit">
             {transferDraft.mode === "cover_buy_in"
               ? "Record covered buy-in"
               : transferDraft.mode === "player_owes"
@@ -311,6 +322,7 @@ export function TransferDialog({
                 : "Record player gave"}
           </button>
         </div>
+        </form>
       </section>
     </div>
   );

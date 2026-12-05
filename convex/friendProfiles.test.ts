@@ -427,7 +427,7 @@ describe("friend discovery authorization", () => {
         .query("friendRoomListings")
         .withIndex("by_room_id", (index) => index.eq("roomId", room._id))
         .unique();
-      if (!room || !room.hostProfileId || !listing) throw new Error("setup failed");
+      if (!room?.hostProfileId || !listing) throw new Error("setup failed");
       await ctx.db.delete(listing._id);
       await ctx.db.patch(room.hostProfileId, { activeRoomId: room._id });
     });

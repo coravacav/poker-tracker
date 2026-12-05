@@ -57,6 +57,7 @@ export function PaymentLine({
         isLocked ? "is-locked" : ""
       }`}
     >
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: wraps the paid checkbox whenever payments are editable; otherwise it is plain text. */}
       <label className="payment-line-label">
         {canEditPayments ? (
           <input

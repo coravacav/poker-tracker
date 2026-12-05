@@ -32,7 +32,7 @@
   border-radius: 999px;
   padding-inline: 5px;
   color: #fff;
-  background: var(--red);
+  background: var(--danger-bg);
   font-size: 0.72rem;
 }
 
@@ -89,11 +89,11 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 9px;
-  background: #fbfcfc;
+  background: var(--surface-subtle);
 }
 
 .notification-item.is-unread {
-  border-color: rgba(180, 35, 24, 0.32);
+  border-color: var(--red-border);
   background: var(--red-soft);
 }
 
@@ -121,7 +121,7 @@
   border-radius: 999px;
   padding: 2px 6px;
   color: var(--red);
-  background: #fff;
+  background: var(--surface);
   font-size: 0.7rem;
   font-weight: 800;
   text-transform: uppercase;

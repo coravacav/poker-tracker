@@ -557,3 +557,164 @@ describe("agreement metadata from clients", () => {
     expect(request?.transaction.confirmedVia).toBeUndefined();
   });
 });
+
+describe("guest request hardening", () => {
+  it("stores the normalized entry, not what the guest sent", async () => {
+    const { test, players } = await createRoom();
+    await join(test);
+    const requestId = await test.mutation(api.rooms.submitGuestTransaction, {
+      publicId,
+      guestSecret,
+      transaction: {
+        ...buyIn(players.first),
+        id: "transaction_client",
+        createdAt: "2000-01-01T00:00:00.000Z",
+        voidedAt: "2000-01-01T00:00:00.000Z",
+        voidReason: "spoofed",
+        flippedFromTransactionId: "transaction_other",
+        unexpected: "field"
+      }
+    });
+    const request = await requestDoc(test, requestId);
+    expect(request?.transaction).toEqual({ type: "bank_buy_in", amountCents: 2000, toPlayerId: players.first });
+  });
+
+  it("refuses requests for archived players or over the amount limit", async () => {
+    const { test, players } = await createRoom();
+    await join(test);
+    await expect(
+      test.mutation(api.rooms.submitGuestTransaction, {
+        publicId,
+        guestSecret,
+        transaction: buyIn(players.first, 1_000_001)
+      })
+    ).rejects.toThrow(/larger than a guest can request/);
+
+    await test.mutation(
+      api.rooms.applyAction,
+      hostAction(0, "action_archive_first_1", { type: "archive_player", playerId: players.first })
+    );
+    await expect(
+      test.mutation(api.rooms.submitGuestTransaction, {
+        publicId,
+        guestSecret,
+        transaction: buyIn(players.first)
+      })
+    ).rejects.toThrow(/still at the table/);
+  });
+
+  it("rate-limits how fast one guest can send requests", async () => {
+    const { test, players } = await createRoom();
+    await join(test);
+    const submit = () =>
+      test.mutation(api.rooms.submitGuestTransaction, {
+        publicId,
+        guestSecret,
+        transaction: buyIn(players.first)
+      });
+    const first = [];
+    for (let index = 0; index < 10; index += 1) first.push(await submit());
+    for (const requestId of first) {
+      await test.mutation(api.rooms.decideGuestTransaction, decide(requestId, "rejected", 0));
+    }
+    for (let index = 0; index < 5; index += 1) await submit();
+    await expect(submit()).rejects.toThrow(/sending requests quickly/);
+  });
+});
+
+describe("client action identities", () => {
+  it("refuses ids in the server's own namespaces", async () => {
+    const { test, players } = await createRoom();
+    for (const clientActionId of ["agreement_abcdefghijklmnop", "guest_request_abcdefghijk"]) {
+      await expect(
+        test.mutation(
+          api.rooms.applyAction,
+          hostAction(0, clientActionId, { type: "add_transaction", transaction: buyIn(players.first) })
+        )
+      ).rejects.toThrow(/Client action identity is invalid/);
+      await expect(
+        test.mutation(api.rooms.end, { publicId, hostSecret, controllerId, expectedVersion: 0, clientActionId })
+      ).rejects.toThrow(/Client action identity is invalid/);
+    }
+  });
+
+  it("refuses to end an active room with an id an earlier action used", async () => {
+    const { test, players } = await createRoom();
+    await test.mutation(
+      api.rooms.applyAction,
+      hostAction(0, "action_used_before_1234", { type: "add_transaction", transaction: buyIn(players.first) })
+    );
+    await expect(
+      test.mutation(api.rooms.end, {
+        publicId,
+        hostSecret,
+        controllerId,
+        expectedVersion: 1,
+        clientActionId: "action_used_before_1234"
+      })
+    ).rejects.toThrow(/already used/);
+    expect(await roomDoc(test)).toMatchObject({ status: "active" });
+  });
+
+  it("releases the active-room slot in the same write that ends the room", async () => {
+    const { test } = await createRoom();
+    expect(await roomDoc(test)).toMatchObject({ countedActive: true });
+    await test.mutation(api.rooms.end, {
+      publicId,
+      hostSecret,
+      controllerId,
+      expectedVersion: 0,
+      clientActionId: "action_end_counted_123"
+    });
+    expect(await roomDoc(test)).toMatchObject({ status: "ended", countedActive: false });
+    const counter = await test.run(async (ctx) =>
+      await ctx.db.query("roomCounters").withIndex("by_name", (index) => index.eq("name", "activeRooms")).unique()
+    );
+    expect(counter?.value).toBe(0);
+  });
+});
+
+describe("host controls", () => {
+  it("names the added player in the shared feed", async () => {
+    const { test } = await createRoom();
+    await test.mutation(
+      api.rooms.applyAction,
+      hostAction(0, "action_add_player_1234", { type: "add_player", name: "Riley" })
+    );
+    const host = await test.query(api.rooms.hostView, { publicId, hostSecret, controllerId });
+    const added = host.state.players.find((player) => player.name === "Riley");
+    expect(host.activity.events[0]).toMatchObject({ summary: "Added Riley" });
+    expect(added).toBeDefined();
+  });
+
+  it("refuses host controls from a tab that no longer controls the room", async () => {
+    const { test } = await createRoom();
+    await expect(
+      test.mutation(api.rooms.setJoiningOpen, {
+        publicId,
+        hostSecret,
+        controllerId: "controller_someoneelse1",
+        open: false
+      })
+    ).rejects.toThrow(/Another tab controls/);
+    await test.mutation(api.rooms.setJoiningOpen, { publicId, hostSecret, controllerId, open: false });
+    // Older clients that send no controller keep working.
+    await test.mutation(api.rooms.setJoiningOpen, { publicId, hostSecret, open: true });
+    expect(await roomDoc(test)).toMatchObject({ joiningOpen: true });
+  });
+
+  it("keeps active guests on the host's list however many were revoked", async () => {
+    const { test } = await createRoom();
+    const secretFor = (index: number) => `guest_${String(index).padStart(4, "0")}_abcdefghijklmnopqrstuvwxyz0123`;
+    // The earliest guest stays; 50 guests who joined after them are revoked.
+    await join(test, secretFor(0), "Early");
+    for (let index = 1; index <= 50; index += 1) {
+      await join(test, secretFor(index), `Guest ${index}`);
+      const host = await test.query(api.rooms.hostView, { publicId, hostSecret, controllerId });
+      const guest = host.guests.find((entry) => entry.displayName === `Guest ${index}`)!;
+      await test.mutation(api.rooms.revokeGuest, { publicId, hostSecret, guestId: guest.id });
+    }
+    const host = await test.query(api.rooms.hostView, { publicId, hostSecret, controllerId });
+    expect(host.guests.filter((guest) => !guest.revoked).map((guest) => guest.displayName)).toEqual(["Early"]);
+  });
+});

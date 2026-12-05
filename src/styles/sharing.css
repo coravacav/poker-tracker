@@ -14,7 +14,7 @@
 }
 
 .share-button.is-active {
-  border-color: rgba(20, 108, 67, 0.36);
+  border-color: var(--green-border);
   color: var(--green);
   background: var(--green-soft);
 }
@@ -61,6 +61,100 @@
   background: #fff;
 }
 
+.share-qr-button {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+
+.share-qr-button.is-compact {
+  margin: 0;
+  padding: 6px;
+}
+
+.share-qr-button:hover,
+.share-qr-button:focus-visible {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.16);
+}
+
+.share-qr-expand-hint {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: #495057;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.qr-fullscreen-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 20, 0.88);
+  backdrop-filter: blur(4px);
+}
+
+.qr-fullscreen-dialog {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.qr-fullscreen-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+
+.qr-fullscreen-header h2,
+.qr-fullscreen-header p {
+  margin: 0;
+}
+
+.qr-fullscreen-card {
+  width: min(82vw, 60dvh, 420px);
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff;
+}
+
+.qr-fullscreen-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr-fullscreen-caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.qr-fullscreen-done {
+  min-width: 120px;
+}
+
 .invite-link-field > span:last-child {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -96,11 +190,11 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border: 1px solid var(--red);
+  border: 1px solid var(--danger-bg);
   border-radius: 7px;
   padding: 8px 12px;
   color: #fff;
-  background: var(--red);
+  background: var(--danger-bg);
   font-weight: 750;
 }
 
@@ -141,10 +235,14 @@
   min-height: 40px;
 }
 
-/* Players | Watchers: which link the share dialog shows. */
+/* Players | Watchers | Host: which link/view the share dialog shows. */
 .shape-segments.share-link-segments {
   width: 100%;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.shape-segments.share-link-segments.has-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .share-link-segments button {
@@ -152,14 +250,20 @@
   font-size: 0.86rem;
 }
 
-.watch-link-panel {
+.watch-link-panel,
+.host-device-panel {
   display: grid;
   gap: 12px;
 }
 
-.watch-link-panel > .primary-button {
+.watch-link-panel > .primary-button,
+.host-device-panel > .primary-button {
   justify-self: start;
   min-height: 44px;
+}
+
+.host-device-panel > p {
+  margin: 0;
 }
 
 /* "Who are you?": the seat picker on the join screen and on Play. */
@@ -241,7 +345,7 @@
 
 .seat-option.is-selected .seat-option-avatar {
   color: #fff;
-  background: var(--green);
+  background: var(--primary-bg);
 }
 
 .seat-option-name {
@@ -284,9 +388,9 @@
 .seat-option.is-selected .seat-option-check {
   width: 26px;
   height: 26px;
-  border-color: var(--green);
+  border-color: var(--primary-bg);
   color: #fff;
-  background: var(--green);
+  background: var(--primary-bg);
 }
 
 .seat-dialog {

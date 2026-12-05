@@ -16,7 +16,16 @@ import {
   setRoomJoiningOpen,
   submitGuestTransactionRequest
 } from "./lib/roomGuests";
-import { claimRoomHost, createRoom, endRoom, setRoomFriendVisibility } from "./lib/roomHosting";
+import {
+  cancelHostDeviceLink as cancelHostDeviceLinkForRoom,
+  claimRoomHost,
+  createHostDeviceLink as createHostDeviceLinkForRoom,
+  createRoom,
+  endRoom,
+  joinHostDevice as joinHostDeviceForRoom,
+  revokeHostDevice as revokeHostDeviceForRoom,
+  setRoomFriendVisibility
+} from "./lib/roomHosting";
 import {
   answerRoomAgreement,
   cancelOwnRoomAgreement,
@@ -37,6 +46,7 @@ import {
   setRoomHostPlayer
 } from "./lib/roomSeats";
 import { lifecycleBatchResultValidator, runLifecycleBatch } from "./lib/roomLifecycle";
+import { removeGuestPresence as removeRoomGuestPresence } from "./lib/roomPresence";
 import {
   recordSpectatorHeartbeat,
   removeWatcherPresence as removeWatcherPresenceBatches,
@@ -56,6 +66,7 @@ import {
   hostActionResultValidator,
   hostRoomValidator,
   invitePreviewValidator,
+  joinHostDeviceResultValidator,
   publicRoomValidator,
   spectatorViewValidator
 } from "./lib/roomValidators";
@@ -219,6 +230,8 @@ export const setJoiningOpen = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     open: v.boolean()
   },
   returns: v.null(),
@@ -229,6 +242,8 @@ export const setFriendVisibility = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     visible: v.boolean()
   },
   returns: v.null(),
@@ -239,6 +254,8 @@ export const rotateInvite = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     inviteSecret: v.string()
   },
   returns: v.null(),
@@ -250,6 +267,8 @@ export const rotateSpectatorLink = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     spectatorSecret: v.union(v.string(), v.null())
   },
   returns: v.null(),
@@ -275,10 +294,19 @@ export const removeWatcherPresence = internalMutation({
   handler: removeWatcherPresenceBatches
 });
 
+/** Removes a pruned room's guest presence rows (scheduled by the lifecycle job). */
+export const removeGuestPresence = internalMutation({
+  args: { publicId: v.string() },
+  returns: v.null(),
+  handler: removeRoomGuestPresence
+});
+
 export const revokeGuest = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     guestId: v.id("roomGuests")
   },
   returns: v.null(),
@@ -290,6 +318,8 @@ export const releaseSeat = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     guestId: v.id("roomGuests"),
     // The seat the host saw the phone in; refused if it has moved since.
     playerId: v.string()
@@ -303,6 +333,8 @@ export const assignSeat = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     guestId: v.id("roomGuests"),
     playerId: v.string()
   },
@@ -315,6 +347,8 @@ export const setHostPlayer = mutation({
   args: {
     publicId: v.string(),
     hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
     playerId: v.union(v.string(), v.null())
   },
   returns: v.null(),
@@ -323,16 +357,65 @@ export const setHostPlayer = mutation({
 
 /** Host: makes a one-time link that seats the host's own phone in the host's seat. */
 export const createHostPhoneLink = mutation({
-  args: { publicId: v.string(), hostSecret: v.string(), linkSecret: v.string() },
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
+    linkSecret: v.string()
+  },
   returns: v.object({ expiresAt: v.number() }),
   handler: createHostPhoneLinkForRoom
 });
 
 /** Host: voids an unused phone link. */
 export const cancelHostPhoneLink = mutation({
-  args: { publicId: v.string(), hostSecret: v.string() },
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string())
+  },
   returns: v.null(),
   handler: cancelHostPhoneLinkForRoom
+});
+
+/** Host: makes a one-time link to pair another device (e.g. phone) as a full dual-host controller. */
+export const createHostDeviceLink = mutation({
+  args: { publicId: v.string(), hostSecret: v.string(), linkSecret: v.string() },
+  returns: v.object({ expiresAt: v.number() }),
+  handler: createHostDeviceLinkForRoom
+});
+
+/** Host: voids an unused host-device pairing link. */
+export const cancelHostDeviceLink = mutation({
+  args: { publicId: v.string(), hostSecret: v.string() },
+  returns: v.null(),
+  handler: cancelHostDeviceLinkForRoom
+});
+
+/** Pairs a second device (e.g. phone) as a full dual-host controller via a one-time link. */
+export const joinHostDevice = mutation({
+  args: {
+    publicId: v.string(),
+    linkSecret: v.string(),
+    hostSecret: v.string(),
+    controllerId: v.string(),
+    label: v.optional(v.string())
+  },
+  returns: joinHostDeviceResultValidator,
+  handler: joinHostDeviceForRoom
+});
+
+/** Host: removes a paired host device so it can no longer control the room. */
+export const revokeHostDevice = mutation({
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string(),
+    hostDeviceId: v.id("roomHostDevices")
+  },
+  returns: v.null(),
+  handler: revokeHostDeviceForRoom
 });
 
 /** Host: turns "Players confirm each other" on or off (off cancels open proposals). */

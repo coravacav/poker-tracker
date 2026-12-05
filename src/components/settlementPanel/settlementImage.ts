@@ -36,7 +36,7 @@ function characters(text: string): string[] {
 }
 
 /** The text, or as much of it as fits in `width` followed by "…" (binary search over characters). */
-function fit(context: CanvasRenderingContext2D, text: string, width: number): string {
+function fitText(context: CanvasRenderingContext2D, text: string, width: number): string {
   const all = characters(text.slice(0, MAX_FIT_CHARACTERS * 8));
   const parts = all.slice(0, MAX_FIT_CHARACTERS);
   const whole = parts.join("");
@@ -73,7 +73,7 @@ export function drawSettlementImage(model: SettlementImageModel, canvas: HTMLCan
   context.fillStyle = COLORS.ink;
   context.font = `800 26px ${FONT}`;
   context.textAlign = "left";
-  context.fillText(fit(context, model.title, inner), PADDING, y + 16);
+  context.fillText(fitText(context, model.title, inner), PADDING, y + 16);
   y += 44 + 24;
 
   const heading = (text: string) => {
@@ -105,7 +105,7 @@ export function drawSettlementImage(model: SettlementImageModel, canvas: HTMLCan
     context.font = `700 16px ${FONT}`;
     context.fillStyle = muted ? COLORS.muted : COLORS.ink;
     context.textAlign = "left";
-    context.fillText(fit(context, left, inner - amountWidth - 24), PADDING, y + ROW / 2);
+    context.fillText(fitText(context, left, inner - amountWidth - 24), PADDING, y + ROW / 2);
     divider();
   };
   /**
@@ -132,9 +132,9 @@ export function drawSettlementImage(model: SettlementImageModel, canvas: HTMLCan
     const toWidth = context.measureText(payment.to.slice(0, MAX_FIT_CHARACTERS * 8)).width;
     // Each name keeps what it needs when it fits in half; a longer one takes what the other leaves.
     const half = nameSpace / 2;
-    const fromSpace = toWidth <= half ? nameSpace - toWidth : fromWidth <= half ? fromWidth : half;
-    const from = fit(context, payment.from, fromSpace);
-    const to = fit(context, payment.to, nameSpace - context.measureText(from).width);
+    const fromSpace = toWidth <= half ? nameSpace - toWidth : Math.min(fromWidth, half);
+    const from = fitText(context, payment.from, fromSpace);
+    const to = fitText(context, payment.to, nameSpace - context.measureText(from).width);
     context.fillStyle = payment.paid ? COLORS.muted : COLORS.ink;
     context.textAlign = "left";
     context.direction = "ltr";

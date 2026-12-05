@@ -110,7 +110,7 @@ describe("recent transaction actions", () => {
     ).toBeNull();
   });
 
-  it("enforces the strict 30-second window and rejects future actions", () => {
+  it("enforces the strict 30-second window and rejects far-future actions", () => {
     const action = {
       kind: "create" as const,
       transactionId: "transaction",
@@ -120,7 +120,20 @@ describe("recent transaction actions", () => {
 
     expect(isRecentTransactionAction(action, occurredAtMs + 29_999)).toBe(true);
     expect(isRecentTransactionAction(action, occurredAtMs + 30_000)).toBe(false);
-    expect(isRecentTransactionAction(action, occurredAtMs - 1)).toBe(false);
+    expect(isRecentTransactionAction(action, occurredAtMs - 5_001)).toBe(false);
+  });
+
+  it("tolerates a device clock a few seconds behind the server", () => {
+    const action = {
+      kind: "create" as const,
+      transactionId: "transaction",
+      occurredAt: "2026-05-10T00:00:00.000Z"
+    };
+    const occurredAtMs = Date.parse(action.occurredAt);
+
+    expect(isRecentTransactionAction(action, occurredAtMs - 1)).toBe(true);
+    expect(isRecentTransactionAction(action, occurredAtMs - 5_000)).toBe(true);
+    expect(isRecentTransactionAction(action, occurredAtMs - 5_001)).toBe(false);
   });
 
   it("never offers Undo for an entry players agreed on, but still for its void", () => {

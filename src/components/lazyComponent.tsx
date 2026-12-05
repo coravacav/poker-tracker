@@ -32,6 +32,7 @@ export function lazyWithPreload<P extends object>(
     ));
   let Lazy = lazy(preload);
 
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per module at import time, so each lazy component keeps one stable identity.
   function Preloadable(props: P) {
     const [Resolved] = useState<ComponentType<P>>(() => loaded ?? Lazy);
     return <Resolved {...props} />;

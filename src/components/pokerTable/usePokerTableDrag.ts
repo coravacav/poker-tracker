@@ -1,4 +1,5 @@
 import {
+  KeyboardSensor,
   PointerSensor,
   pointerWithin,
   rectIntersection,
@@ -47,7 +48,9 @@ export function usePokerTableDrag({
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 }
-    })
+    }),
+    // Space or Enter on a drag handle picks it up, arrow keys move it, Space/Enter drops, Escape cancels.
+    useSensor(KeyboardSensor)
   );
   const [activeDragType, setActiveDragType] = useState<
     "seat" | "bucket" | "table-seat" | null

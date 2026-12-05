@@ -98,6 +98,31 @@ describe("error report normalization", () => {
     expect(normalizeErrorReport({ ...report, stack: normalized }, loaded).stack).toBe(normalized);
   });
 
+  it("recognizes built chunk paths with hyphens, leading underscores, and variable hash lengths", () => {
+    const stack = [
+      "    at render (https://poker.example/assets/foo-bar-Ab12Cd34.js:10:20)",
+      "    at helper (https://poker.example/assets/_commonjsHelpers-Ab12Cd34.js:1:9)",
+      "    at chunk (https://poker.example/assets/vendor-react-dom-Ab12Cd34Ef56.js:42:7)",
+      "    at short (https://poker.example/assets/foo-short.js:1:2)",
+      "    at traversal (https://poker.example/assets/../secret-Ab12Cd34.js:1:2)",
+      "    at nested (https://poker.example/assets/sub/chunk-Ab12Cd34.js:1:2)",
+      `    at oversized (https://poker.example/assets/${"a".repeat(70)}-Ab12Cd34.js:1:2)`
+    ].join("\n");
+    const normalized = normalizeErrorReport({ ...report, stack }).stack;
+    expect(normalized).toBe(
+      [
+        "at /assets/foo-bar-Ab12Cd34.js:10:20",
+        "at /assets/_commonjsHelpers-Ab12Cd34.js:1:9",
+        "at /assets/vendor-react-dom-Ab12Cd34Ef56.js:42:7",
+        "at <external>",
+        "at <external>",
+        "at <external>",
+        "at <external>"
+      ].join("\n")
+    );
+    expect(normalizeErrorReport({ ...report, stack: normalized }).stack).toBe(normalized);
+  });
+
   it("drops a whole stack with any line that is not an ordinary frame (multiline computed names)", () => {
     const loaded = () => true;
     // V8's stack for a method named "Alex\n    at /assets/index-DKCiE8wL.js:125:50\n tail".

@@ -126,6 +126,12 @@ function actionPlayerIds(action: unknown): string[] {
   ].filter((playerId): playerId is string => typeof playerId === "string");
 }
 
+/** Players the action added (diffed by id, so it works whatever the action carried). */
+function addedPlayerIds(before: GameState, after: GameState): string[] {
+  const beforeIds = new Set(before.players.map((player) => player.id));
+  return after.players.filter((player) => !beforeIds.has(player.id)).map((player) => player.id);
+}
+
 function auditSummary(
   action: unknown,
   before: GameState,
@@ -179,8 +185,10 @@ function auditSummary(
       return `${firstPlayer} moved to a different seat`;
     case "set_player_count":
       return `Changed the player count to ${typeof candidate.count === "number" ? candidate.count : "a new value"}`;
-    case "add_player":
-      return `Added ${firstPlayer}`;
+    case "add_player": {
+      const [addedPlayerId] = addedPlayerIds(before, after);
+      return `Added ${addedPlayerId !== undefined ? playerName(after, addedPlayerId) : firstPlayer}`;
+    }
     case "replace_active_players":
       return `Updated the player list (${after.players.filter((player) => player.isActive).length} active)`;
     case "rename_player":
@@ -247,6 +255,7 @@ export function buildAuditEvent(
   const transactionIds = changed.map((transaction) => transaction.id);
   const playerIds = [
     ...actionPlayerIds(action),
+    ...(type === "add_player" ? addedPlayerIds(before, after) : []),
     ...changed.flatMap(transactionPlayerIds)
   ].filter((playerId, index, all) => all.indexOf(playerId) === index);
 
@@ -265,8 +274,25 @@ export function buildAuditEvent(
 }
 
 
-export async function appendAuditEvent(ctx: MutationCtx, roomId: Doc<"rooms">["_id"], event: AuditEventDraft) {
+/**
+ * Adds an event and keeps only the newest MAX_SHARED_AUDIT_EVENTS. A room
+ * writes one event when created, at most one per accepted action, and one
+ * when it ends, so `maxPossibleEvents` (that bound, counting this event) lets
+ * the common case skip reading the retained events at all.
+ */
+export async function appendAuditEvent(
+  ctx: MutationCtx,
+  roomId: Doc<"rooms">["_id"],
+  event: AuditEventDraft,
+  options: { maxPossibleEvents?: number } = {}
+) {
   await ctx.db.insert("roomAuditEvents", { roomId, ...event });
+  if (
+    options.maxPossibleEvents !== undefined &&
+    options.maxPossibleEvents <= MAX_SHARED_AUDIT_EVENTS
+  ) {
+    return;
+  }
   const retained = await ctx.db
     .query("roomAuditEvents")
     .withIndex("by_room_id_and_created_at", (index) => index.eq("roomId", roomId))

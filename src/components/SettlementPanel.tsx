@@ -69,6 +69,8 @@ export function SettlementPanel({
   const [coverageNote, setCoverageNote] = useState("");
   const [coverageError, setCoverageError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copiedResetRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(copiedResetRef.current), []);
   const [imageResult, setImageResult] = useState<ShareImageResult | "working" | null>(null);
   const imageResetRef = useRef(0);
   useEffect(() => () => window.clearTimeout(imageResetRef.current), []);
@@ -97,7 +99,8 @@ export function SettlementPanel({
     try {
       await navigator.clipboard.writeText(settlementSummaryText);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      window.clearTimeout(copiedResetRef.current);
+      copiedResetRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }

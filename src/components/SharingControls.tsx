@@ -1,16 +1,30 @@
-import { Copy, Eye, EyeOff, Radio, RefreshCw, Share2, StopCircle, UserRound, WifiOff, X } from "lucide-react";
+import {
+  Copy,
+  Eye,
+  EyeOff,
+  LogOut,
+  QrCode as QrCodeIcon,
+  Radio,
+  RefreshCw,
+  Share2,
+  Smartphone,
+  StopCircle,
+  UserRound,
+  WifiOff,
+  X
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { QrCode } from "./QrCode";
+import { ExpandableQrCode } from "./QrCode";
 import { SaveSharedGameButton } from "./SaveSharedGameButton";
-import { useDialogFocus } from "./useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "./useDialogFocus";
 import { useFormatCurrency } from "./CurrencyContext";
 import { HostSeatList } from "./HostSeatList";
 import { HostAgreementNeeds, hostNeedsCount } from "./HostAgreementNeeds";
 import { useNow } from "./guestPlay/useNow";
 import type { GameState } from "../domain/pokerTypes";
-import { createWatchUrl, watchLinkIdForSecret } from "../session/capabilities";
-import type { AgreementResult, HostRecovery, HostRoomProjection } from "../session/types";
+import { createInviteUrl, createWatchUrl, watchLinkIdForSecret } from "../session/capabilities";
+import type { AgreementResult, HostDevice, HostRecovery, HostRoomProjection } from "../session/types";
 import type { Id } from "../../convex/_generated/dataModel";
 
 type HostSharingControlsProps = {
@@ -24,6 +38,7 @@ type HostSharingControlsProps = {
   error: string | null;
   onClaimHost: () => void;
   onEnd: () => void;
+  onLeaveHostDevice?: () => void;
   onRetryRecovery: () => void;
   onRetryRoom: () => void;
   onContinueLocally: () => void;
@@ -45,6 +60,12 @@ type HostSharingControlsProps = {
   onCreatePhoneLink?: () => Promise<{ url: string; expiresAt: number } | null>;
   /** Voids an unused phone link. */
   onCancelPhoneLink?: () => void;
+  /** Makes a one-time link to pair another device (e.g. phone) as a full dual-host controller. */
+  onCreateHostDeviceLink?: () => Promise<{ url: string; expiresAt: number } | null>;
+  /** Voids an unused host-device pairing link. */
+  onCancelHostDeviceLink?: () => void;
+  /** Removes a paired host device so it can no longer control the room. */
+  onRevokeHostDevice?: (hostDeviceId: Id<"roomHostDevices">) => void;
   /** Turns "Players confirm each other" on or off. */
   onSetPeerConfirm?: (on: boolean) => void;
   onHostAnswerAgreement?: (
@@ -57,7 +78,7 @@ type HostSharingControlsProps = {
   ) => Promise<AgreementResult | null>;
 };
 
-type ShareTab = "players" | "watchers";
+type ShareTab = "players" | "watchers" | "devices";
 
 function useCopy() {
   const [copied, setCopied] = useState(false);
@@ -71,6 +92,19 @@ function useCopy() {
     }
   }
   return { copied, copy };
+}
+
+function canNativeShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+async function nativeShareLink(title: string, url: string): Promise<void> {
+  if (!canNativeShare()) return;
+  try {
+    await navigator.share({ title, url });
+  } catch {
+    // Cancelling the system share sheet is not an error.
+  }
 }
 
 /** The short id of a stored watch secret, once computed (null until then). */
@@ -94,6 +128,7 @@ function useWatchLinkId(secret: string | undefined): string | null {
 /** The Watchers tab: the read-only watch link, its QR code, rotate and turn off, and who is watching. */
 function WatchLinkPanel({
   publicId,
+  roomName,
   spectatorSecret,
   on,
   currentLinkId,
@@ -101,6 +136,7 @@ function WatchLinkPanel({
   onSetWatchLink
 }: {
   publicId: string;
+  roomName: string;
   spectatorSecret?: string;
   on: boolean;
   /** The server's id for the current link; a stored secret with another id was replaced elsewhere. */
@@ -130,9 +166,15 @@ function WatchLinkPanel({
     <div className="watch-link-panel">
       {watchUrl ? (
         <>
-          <div className="share-qr" aria-label="Watch link QR code">
-            <QrCode value={watchUrl} size={210} level="M" marginSize={2} />
-          </div>
+          <ExpandableQrCode
+            label="Watch link QR code"
+            title="Watch link"
+            subtitle={roomName}
+            value={watchUrl}
+            size={210}
+            level="M"
+            marginSize={2}
+          />
           <p className="muted">Watchers scan this to follow the game. They can’t change anything.</p>
           <label className="invite-link-field">
             <span>Watch link</span>
@@ -152,6 +194,15 @@ function WatchLinkPanel({
         </div>
       )}
       <div className="invite-management-row">
+        {watchUrl && canNativeShare() ? (
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => void nativeShareLink(`${roomName} (watch live)`, watchUrl)}
+          >
+            <Share2 size={15} /> Share link
+          </button>
+        ) : null}
         <button className="text-button" type="button" onClick={() => onSetWatchLink(true)}>
           <RefreshCw size={15} /> {watchUrl ? "Rotate link" : "New watch link"}
         </button>
@@ -160,6 +211,146 @@ function WatchLinkPanel({
         </button>
       </div>
       <div className="guest-count"><Eye size={16} /> {watcherCount} watching</div>
+    </div>
+  );
+}
+
+/** The Host devices tab: pair another device (e.g. phone) for seamless dual-client hosting. */
+function HostDevicesPanel({
+  roomName,
+  hostDevices,
+  currentHostDeviceId,
+  onCreateHostDeviceLink,
+  onCancelHostDeviceLink,
+  onRevokeHostDevice,
+  onLeaveHostDevice
+}: {
+  roomName: string;
+  hostDevices: HostDevice[];
+  currentHostDeviceId: Id<"roomHostDevices"> | null;
+  onCreateHostDeviceLink?: () => Promise<{ url: string; expiresAt: number } | null>;
+  onCancelHostDeviceLink?: () => void;
+  onRevokeHostDevice?: (hostDeviceId: Id<"roomHostDevices">) => void;
+  onLeaveHostDevice?: () => void;
+}) {
+  const [deviceLink, setDeviceLink] = useState<{ url: string; expiresAt: number; pairedCount: number } | null>(null);
+  const [makingLink, setMakingLink] = useState(false);
+  const { copied, copy } = useCopy();
+  const now = useNow(deviceLink !== null);
+  const showLink =
+    deviceLink !== null &&
+    now < deviceLink.expiresAt &&
+    hostDevices.length <= deviceLink.pairedCount;
+
+  async function makeLink() {
+    if (!onCreateHostDeviceLink || makingLink) return;
+    setMakingLink(true);
+    const created = await onCreateHostDeviceLink();
+    setMakingLink(false);
+    if (created) {
+      setDeviceLink({ ...created, pairedCount: hostDevices.length });
+    }
+  }
+
+  return (
+    <div className="host-device-panel">
+      <p className="muted">
+        Pair your phone or another device as a host. Both devices stay in sync and can edit, approve
+        requests, cash out, and settle at the same time—even after you close your laptop.
+      </p>
+      {showLink && deviceLink ? (
+        <div className="host-phone-link" role="group" aria-label="Host device pairing link">
+          <ExpandableQrCode
+            label="Host device pairing QR code"
+            title="Pair host device"
+            subtitle={roomName}
+            value={deviceLink.url}
+            size={195}
+            level="M"
+            marginSize={2}
+          />
+          <p className="muted">
+            Scan with your phone’s camera to host this game there too. Works once, for 10 minutes,
+            until you tap Done. Don’t share it with other players: it grants full host control.
+          </p>
+          <label className="invite-link-field">
+            <span>Host pairing link</span>
+            <span>
+              <input aria-label="Host pairing link" readOnly value={deviceLink.url} />
+              <button className="text-button" type="button" onClick={() => void copy(deviceLink.url)}>
+                <Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy"}
+              </button>
+            </span>
+          </label>
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => {
+              setDeviceLink(null);
+              onCancelHostDeviceLink?.();
+            }}
+          >
+            Done
+          </button>
+        </div>
+      ) : onCreateHostDeviceLink ? (
+        <button
+          className="primary-button"
+          type="button"
+          disabled={makingLink}
+          onClick={() => void makeLink()}
+        >
+          <Smartphone size={16} aria-hidden="true" /> {makingLink ? "Making link…" : "Pair another host device"}
+        </button>
+      ) : null}
+
+      <section className="host-seat-list" aria-labelledby="host-devices-title">
+        <div className="host-seat-heading">
+          <h3 id="host-devices-title">Active host devices</h3>
+          <span className="muted">
+            {1 + hostDevices.length} {hostDevices.length === 0 ? "device" : "devices"}
+          </span>
+        </div>
+        <ul>
+          <li className="host-seat-row">
+            <span className="host-seat-name">Primary host</span>
+            {currentHostDeviceId === null ? (
+              <span className="host-seat-badge">This device</span>
+            ) : (
+              <span className="host-seat-phone">Original host device</span>
+            )}
+          </li>
+          {hostDevices.map((device) => {
+            const isSelf = device.id === currentHostDeviceId;
+            return (
+              <li key={device.id} className="host-seat-row">
+                <span className="host-seat-name">{device.label}</span>
+                {isSelf ? <span className="host-seat-badge">This device</span> : null}
+                <span className="host-seat-actions">
+                  {isSelf && onLeaveHostDevice ? (
+                    <button
+                      className="host-seat-action danger"
+                      type="button"
+                      onClick={onLeaveHostDevice}
+                    >
+                      Disconnect
+                    </button>
+                  ) : !isSelf && onRevokeHostDevice ? (
+                    <button
+                      className="host-seat-action danger"
+                      type="button"
+                      aria-label={`Remove ${device.label}`}
+                      onClick={() => onRevokeHostDevice(device.id)}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
@@ -184,6 +375,7 @@ export function HostSharingControls({
   error,
   onClaimHost,
   onEnd,
+  onLeaveHostDevice,
   onRetryRecovery,
   onRetryRoom,
   onContinueLocally,
@@ -199,6 +391,9 @@ export function HostSharingControls({
   onSetHostPlayer,
   onCreatePhoneLink,
   onCancelPhoneLink,
+  onCreateHostDeviceLink,
+  onCancelHostDeviceLink,
+  onRevokeHostDevice,
   onSetPeerConfirm,
   onHostAnswerAgreement,
   onResolveBouncedAgreement
@@ -227,6 +422,18 @@ export function HostSharingControls({
     waitingRequests > 0 ? `${waitingRequests} guest ${waitingRequests === 1 ? "request" : "requests"} waiting` : null,
     needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "entry needs" : "entries need"} you` : null
   ].filter(Boolean).join(", ");
+
+  const roomName = room?.name ?? recovery.roomName;
+  const inviteUrl = room?.inviteSecret
+    ? createInviteUrl(recovery.publicId, room.inviteSecret)
+    : recovery.inviteUrl ?? null;
+  const syncedSpectatorSecret = room?.spectatorSecret ?? recovery.spectatorSecret;
+  const hostDevices = room?.hostDevices ?? [];
+  const currentHostDeviceId = room?.currentHostDeviceId ?? recovery.hostDeviceId ?? null;
+  const isPairedHostDevice = currentHostDeviceId !== null;
+  const showDevicesTab = Boolean(onCreateHostDeviceLink || hostDevices.length > 0 || isPairedHostDevice);
+  const tabs: ShareTab[] = showDevicesTab ? ["players", "watchers", "devices"] : ["players", "watchers"];
+  const activeTab: ShareTab = tabs.includes(tab) ? tab : "players";
 
   return (
     <div className="sharing-controls">
@@ -262,7 +469,7 @@ export function HostSharingControls({
                 <div className="drawer-heading">
                   <div>
                     <p className="eyebrow">Realtime sharing</p>
-                    <h2>{room?.name ?? recovery.roomName}</h2>
+                    <h2>{roomName}</h2>
                   </div>
                   <button className="icon-button" type="button" onClick={() => setOpen(false)} title="Close">
                     <X size={17} />
@@ -302,42 +509,77 @@ export function HostSharingControls({
                     </>
                   ) : (
                     <>
-                      <div className="shape-segments share-link-segments" aria-label="Link type">
-                        {(["players", "watchers"] as const).map((option) => (
+                      <div
+                        className={`shape-segments share-link-segments ${tabs.length === 3 ? "has-three" : ""}`}
+                        role="group"
+                        aria-label="Link type"
+                      >
+                        {tabs.map((option) => (
                           <button
                             key={option}
                             type="button"
-                            aria-pressed={tab === option}
+                            aria-pressed={activeTab === option}
                             onClick={() => setTab(option)}
                           >
-                            {option === "players" ? "Players" : "Watchers"}
+                            {option === "players"
+                              ? "Players"
+                              : option === "watchers"
+                                ? "Watchers"
+                                : hostDevices.length > 0
+                                  ? `Host (${1 + hostDevices.length})`
+                                  : "Host"}
                           </button>
                         ))}
                       </div>
-                      {tab === "watchers" ? (
+                      {activeTab === "watchers" ? (
                         <WatchLinkPanel
                           publicId={recovery.publicId}
-                          spectatorSecret={recovery.spectatorSecret}
+                          roomName={roomName}
+                          spectatorSecret={syncedSpectatorSecret}
                           on={room.watchLinkOn === true}
                           currentLinkId={room.watchLinkId}
                           watcherCount={room.watcherCount ?? 0}
                           onSetWatchLink={onSetWatchLink}
                         />
+                      ) : activeTab === "devices" ? (
+                        <HostDevicesPanel
+                          roomName={roomName}
+                          hostDevices={hostDevices}
+                          currentHostDeviceId={currentHostDeviceId}
+                          onCreateHostDeviceLink={onCreateHostDeviceLink}
+                          onCancelHostDeviceLink={onCancelHostDeviceLink}
+                          onRevokeHostDevice={onRevokeHostDevice}
+                          onLeaveHostDevice={onLeaveHostDevice}
+                        />
                       ) : (
                         <>
-                        <div className="share-qr" aria-label="Guest invitation QR code">
-                          <QrCode value={recovery.inviteUrl} size={210} level="M" marginSize={2} />
-                        </div>
-                        <p className="muted">Players scan this with their camera to pick their seat.</p>
-                        <label className="invite-link-field">
-                          <span>Invite link</span>
-                          <span>
-                            <input aria-label="Invite link" readOnly value={recovery.inviteUrl} />
-                            <button className="text-button" type="button" onClick={() => void copy(recovery.inviteUrl)}>
-                              <Copy size={15} /> {copied ? "Copied" : "Copy"}
-                            </button>
-                          </span>
-                        </label>
+                        {inviteUrl ? (
+                          <>
+                            <ExpandableQrCode
+                              label="Guest invitation QR code"
+                              title="Player invite"
+                              subtitle={roomName}
+                              value={inviteUrl}
+                              size={210}
+                              level="M"
+                              marginSize={2}
+                            />
+                            <p className="muted">Players scan this with their camera to pick their seat.</p>
+                            <label className="invite-link-field">
+                              <span>Invite link</span>
+                              <span>
+                                <input aria-label="Invite link" readOnly value={inviteUrl} />
+                                <button className="text-button" type="button" onClick={() => void copy(inviteUrl)}>
+                                  <Copy size={15} /> {copied ? "Copied" : "Copy"}
+                                </button>
+                              </span>
+                            </label>
+                          </>
+                        ) : (
+                          <div className="notice notice-warning">
+                            This device doesn’t have the player invite link yet. Rotate the invite to share it from here.
+                          </div>
+                        )}
                         <div className="invite-management-row">
                           <label>
                             <input
@@ -347,6 +589,15 @@ export function HostSharingControls({
                             />
                             Accept new guests
                           </label>
+                          {inviteUrl && canNativeShare() ? (
+                            <button
+                              className="text-button"
+                              type="button"
+                              onClick={() => void nativeShareLink(`Join ${roomName}`, inviteUrl)}
+                            >
+                              <Share2 size={15} /> Share
+                            </button>
+                          ) : null}
                           <button className="text-button" type="button" onClick={onRotateInvite}>
                             <RefreshCw size={15} /> Rotate invite
                           </button>
@@ -450,6 +701,11 @@ export function HostSharingControls({
                       ) : null}
                       {error ? <div className="notice notice-warning">{error}</div> : null}
                       <div className="share-dialog-actions">
+                        {isPairedHostDevice && onLeaveHostDevice && !recoveryRequired ? (
+                          <button className="text-button" type="button" onClick={onLeaveHostDevice}>
+                            <LogOut size={15} /> Disconnect device
+                          </button>
+                        ) : null}
                         {recoveryRequired ? (
                           <button className="primary-button" type="button" onClick={onRetryRecovery}>
                             <RefreshCw size={16} /> Retry final sync
@@ -477,11 +733,147 @@ export function HostSharingControls({
   );
 }
 
+/**
+ * Compact Share QR button + modal for guests and watchers so any phone at the
+ * table can display the player invite QR (when joining is open) or watch QR
+ * (when enabled), and tap to enlarge it fullscreen.
+ */
+export function RoomQrShareButton({
+  roomName,
+  inviteUrl,
+  watchUrl
+}: {
+  roomName: string;
+  inviteUrl?: string | null;
+  watchUrl?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"players" | "watchers">(() => (inviteUrl ? "players" : "watchers"));
+  const { copied, copy } = useCopy();
+  const dialogRef = useDialogFocus<HTMLElement>(open, () => setOpen(false));
+
+  if (!inviteUrl && !watchUrl) return null;
+  const activeTab: "players" | "watchers" =
+    tab === "players" && inviteUrl ? "players" : watchUrl ? "watchers" : "players";
+  const activeUrl = activeTab === "players" ? inviteUrl : watchUrl;
+  const hasBoth = Boolean(inviteUrl && watchUrl);
+
+  return (
+    <>
+      <button
+        className="text-button room-qr-share-button"
+        type="button"
+        onClick={() => {
+          setTab(inviteUrl ? "players" : "watchers");
+          setOpen(true);
+        }}
+      >
+        <QrCodeIcon size={15} aria-hidden="true" /> Share QR
+      </button>
+      {open && activeUrl && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="drawer-backdrop sharing-backdrop"
+              role="presentation"
+              {...backdropCloseProps(() => setOpen(false))}
+            >
+              <section
+                ref={dialogRef}
+                tabIndex={-1}
+                className="share-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Share room QR code"
+              >
+                <div className="drawer-heading">
+                  <div>
+                    <p className="eyebrow">Share room</p>
+                    <h2>{roomName}</h2>
+                  </div>
+                  <button className="icon-button" type="button" onClick={() => setOpen(false)} title="Close">
+                    <X size={17} />
+                  </button>
+                </div>
+                <div className="share-dialog-body">
+                  {hasBoth ? (
+                    <div className="shape-segments share-link-segments" role="group" aria-label="Share link type">
+                      <button
+                        type="button"
+                        aria-pressed={activeTab === "players"}
+                        onClick={() => setTab("players")}
+                      >
+                        Players
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={activeTab === "watchers"}
+                        onClick={() => setTab("watchers")}
+                      >
+                        Watchers
+                      </button>
+                    </div>
+                  ) : null}
+                  <ExpandableQrCode
+                    label={activeTab === "players" ? "Guest invitation QR code" : "Watch link QR code"}
+                    title={activeTab === "players" ? "Player invite" : "Watch link"}
+                    subtitle={roomName}
+                    value={activeUrl}
+                    size={210}
+                    level="M"
+                    marginSize={2}
+                  />
+                  <p className="muted">
+                    {activeTab === "players"
+                      ? "Players scan this with their camera to join and pick their seat."
+                      : "Watchers scan this to follow the game live, read-only."}
+                  </p>
+                  <label className="invite-link-field">
+                    <span>{activeTab === "players" ? "Invite link" : "Watch link"}</span>
+                    <span>
+                      <input
+                        aria-label={activeTab === "players" ? "Invite link" : "Watch link"}
+                        readOnly
+                        value={activeUrl}
+                      />
+                      <button className="text-button" type="button" onClick={() => void copy(activeUrl)}>
+                        <Copy size={15} /> {copied ? "Copied" : "Copy"}
+                      </button>
+                    </span>
+                  </label>
+                  {canNativeShare() ? (
+                    <div className="share-dialog-actions">
+                      <button
+                        className="primary-button"
+                        type="button"
+                        onClick={() =>
+                          void nativeShareLink(
+                            activeTab === "players" ? `Join ${roomName}` : `${roomName} (watch live)`,
+                            activeUrl
+                          )
+                        }
+                      >
+                        <Share2 size={15} /> Share link
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            </div>,
+            document.body
+          )
+        : null}
+    </>
+  );
+}
+
 export function GuestSessionControls({
   connected,
   ended,
   displayName,
   seatName,
+  roomName,
+  inviteUrl,
+  watchUrl,
   hostProfile,
   followingHost,
   onFollowHost,
@@ -493,6 +885,11 @@ export function GuestSessionControls({
   displayName: string;
   /** The guest's seat's player name, while they hold a seat. */
   seatName?: string;
+  roomName?: string;
+  /** Active player invite URL when the room is open to new guests. */
+  inviteUrl?: string | null;
+  /** Active watch link URL when the watch link is turned on. */
+  watchUrl?: string | null;
   hostProfile?: { friendCode: string; displayName: string } | null;
   followingHost?: boolean;
   onFollowHost?: () => void;
@@ -509,6 +906,11 @@ export function GuestSessionControls({
             : seatName
               ? `Playing as ${seatName}`
               : `Viewing as ${displayName}`}</span>
+      <RoomQrShareButton
+        roomName={roomName ?? "Poker Night"}
+        inviteUrl={inviteUrl}
+        watchUrl={watchUrl}
+      />
       {hostProfile ? (
         <button className="text-button" type="button" disabled={followingHost} onClick={onFollowHost}>
           <UserRound size={15} /> {followingHost ? `Following ${hostProfile.displayName}` : `Follow ${hostProfile.displayName}`}

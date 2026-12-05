@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { precacheName, routeRequest, staleCacheNames } from "../pwa/swRouting";
+import {
+  isBuildAssetRequest,
+  precacheName,
+  routeRequest,
+  shouldFallbackNavigationResponse,
+  staleCacheNames
+} from "../pwa/swRouting";
 
 const scope = {
   origin: "https://poker.example",
@@ -42,5 +48,32 @@ describe("service worker routing", () => {
       "poker-tracker-shell-v1",
       "poker-tracker-precache-old"
     ]);
+  });
+
+  it("can keep the most recent previous precache while pruning older and legacy caches", () => {
+    const oldest = precacheName("v1");
+    const previous = precacheName("v2");
+    const current = precacheName("v3");
+    expect(
+      staleCacheNames(["poker-tracker-shell-v1", oldest, previous, current, "other-app"], current, { keepPrevious: 1 })
+    ).toEqual(["poker-tracker-shell-v1", oldest]);
+  });
+
+  it("falls back to the precached shell for 5xx navigation responses only", () => {
+    expect(shouldFallbackNavigationResponse({ status: 500 })).toBe(true);
+    expect(shouldFallbackNavigationResponse({ status: 502 })).toBe(true);
+    expect(shouldFallbackNavigationResponse({ status: 503 })).toBe(true);
+    expect(shouldFallbackNavigationResponse({ status: 200 })).toBe(false);
+    expect(shouldFallbackNavigationResponse({ status: 304 })).toBe(false);
+    expect(shouldFallbackNavigationResponse({ status: 404 })).toBe(false);
+  });
+
+  it("identifies same-origin build asset requests for retained previous-precache fallback", () => {
+    const assetScope = { origin: "https://poker.example", base: "/" };
+    expect(isBuildAssetRequest({ method: "GET", url: "https://poker.example/assets/old-Zz99.js" }, assetScope)).toBe(true);
+    expect(isBuildAssetRequest({ method: "POST", url: "https://poker.example/assets/old-Zz99.js" }, assetScope)).toBe(false);
+    expect(isBuildAssetRequest({ method: "GET", url: "https://poker.example/assets/old-Zz99.js?v=1" }, assetScope)).toBe(false);
+    expect(isBuildAssetRequest({ method: "GET", url: "https://cdn.example/assets/old-Zz99.js" }, assetScope)).toBe(false);
+    expect(isBuildAssetRequest({ method: "GET", url: "https://poker.example/other.js" }, assetScope)).toBe(false);
   });
 });

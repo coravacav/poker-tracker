@@ -4,7 +4,7 @@ import type { GameState } from "../../domain/pokerTypes";
 import type { SharedActivity } from "../../session/types";
 import type { GameAction } from "../../state/gameReducer";
 import { TransactionTable } from "../TransactionTable";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 type AuditDrawerProps = {
   state: GameState;
@@ -25,7 +25,7 @@ export function AuditDrawer({
 }: AuditDrawerProps) {
   const dialogRef = useDialogFocus<HTMLElement>(true, () => setAuditDrawerOpen(false));
   return (
-    <div className="drawer-backdrop" role="presentation">
+    <div className="drawer-backdrop" role="presentation" {...backdropCloseProps(() => setAuditDrawerOpen(false))}>
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -41,6 +41,7 @@ export function AuditDrawer({
             type="button"
             onClick={() => setAuditDrawerOpen(false)}
             title="Close"
+            aria-label="Close"
           >
             <X size={17} />
           </button>

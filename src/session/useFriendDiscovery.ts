@@ -21,6 +21,7 @@ import type { FriendActivity, FriendRoom, GuestSession, RoomTransport } from "./
 
 type FriendDiscoveryOptions = {
   transport: RoomTransport;
+  deploymentUrl?: string | null;
   sessionRef: RefObject<SessionState>;
   setSession: Dispatch<SetStateAction<SessionState>>;
   setLocalEntry: Dispatch<SetStateAction<LocalEntry | null>>;
@@ -30,6 +31,7 @@ type FriendDiscoveryOptions = {
 /** Friend profile, followed hosts, their live rooms, and joining a friend's room. */
 export function useFriendDiscovery({
   transport,
+  deploymentUrl = null,
   sessionRef,
   setSession,
   setLocalEntry,
@@ -175,7 +177,9 @@ export function useFriendDiscovery({
       if (!saveFollowedFriends(next)) throw new Error("That friend could not be saved on this device.");
       setFollowedFriends(next);
       setInitialFriendCode(null);
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      if (friendCodeFromHash(window.location.hash) !== null) {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      }
     } catch (error) {
       setFriendError(friendProfileErrorMessage(error, "That friend could not be added."));
     } finally {
@@ -231,10 +235,18 @@ export function useFriendDiscovery({
         secret: credentials.guestSecret,
         roomName: normalizedRoom.name,
         joinedAt: Date.now(),
-        displayName: credentials.displayName
+        displayName: credentials.displayName,
+        ...(deploymentUrl ? { deploymentUrl } : {})
       });
       window.history.replaceState(null, "", guestRoomHash(credentials.publicId));
-      setSession({ mode: "guest", credentials, room: normalizedRoom, connected: transport.connectionState(), error: null });
+      setSession({
+        mode: "guest",
+        credentials,
+        room: normalizedRoom,
+        connected: transport.connectionState(),
+        error: null,
+        notice: null
+      });
       setLocalEntry(null);
       void refreshRoomHistory();
     } catch (error) {
@@ -242,7 +254,7 @@ export function useFriendDiscovery({
     } finally {
       setFriendPending(false);
     }
-  }, [friendProfile, refreshRoomHistory, transport]);
+  }, [deploymentUrl, friendProfile, refreshRoomHistory, transport]);
 
   return {
     friendFeatureAvailable:

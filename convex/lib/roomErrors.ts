@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { CREATION_LIMITED_CODE } from "../../src/session/creationLimits";
+import type { CREATION_LIMITED_CODE } from "../../src/session/creationLimits";
 
 export type RoomErrorCode =
   | "INVALID_ARGUMENT"

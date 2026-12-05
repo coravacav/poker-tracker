@@ -135,6 +135,7 @@ function RecentTransactionUndoButton({
       className="undo-transaction-nav-button"
       type="button"
       aria-label="Undo recent transaction action"
+      aria-description={label ? `Undo: ${label}` : undefined}
       title={label ? `Undo: ${label}` : "Undo recent transaction action"}
       onClick={() => {
         setAvailable(false);
@@ -233,6 +234,7 @@ export function AppShell({
                 type="button"
                 className={mode === option.mode ? "is-active" : ""}
                 aria-pressed={mode === option.mode}
+                aria-current={mode === option.mode ? "page" : undefined}
                 onClick={() => onModeChange(option.mode)}
               >
                 {option.label}

@@ -128,7 +128,7 @@ export function createErrorReporter({
  */
 function errorFromEventMessage(message: unknown): Error {
   const text = typeof message === "string" ? message.replace(/^Uncaught /, "") : "";
-  const match = /^([A-Za-z]{1,40}): ([^]*)$/.exec(text);
+  const match = /^([A-Za-z]{1,40}): ([\s\S]*)$/.exec(text);
   const error = new Error(match ? match[2] : text);
   error.name = match ? match[1] : "Error";
   error.stack = undefined;

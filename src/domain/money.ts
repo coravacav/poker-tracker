@@ -113,7 +113,8 @@ export function parseMoneyToCents(rawValue: string): number | null {
     return null;
   }
 
-  return whole * 100 + decimal;
+  const cents = whole * 100 + decimal;
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 // --- Formatting ------------------------------------------------------------

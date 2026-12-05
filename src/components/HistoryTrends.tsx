@@ -183,6 +183,7 @@ export default function HistoryTrends({
                   </thead>
                   <tbody>
                     {chartRows.map(({ key, name, point }, index) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: read-only rows rebuilt from props; the index only guards against a repeated game id.
                       <tr key={`${key}:${point.gameId}:${index}`}>
                         <td>{fullDate.format(point.playedAtMs)}</td>
                         <td>{name}</td>
@@ -255,6 +256,7 @@ export default function HistoryTrends({
               </thead>
               <tbody>
                 {focusRows.map((row, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: read-only rows rebuilt from props; the index only guards against a repeated game id.
                   <tr key={`${row.gameId}:${index}`}>
                     <td>{fullDate.format(row.playedAtMs)}</td>
                     <td>{row.gameName}</td>

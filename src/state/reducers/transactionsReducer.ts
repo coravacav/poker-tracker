@@ -57,6 +57,11 @@ export function reduceTransactionAction(state: GameState, action: TransactionAct
         return state;
       }
 
+      // A $0.00 cash-out would flip into a $0.00 buy-in, which is never valid.
+      if (original.type === "bank_cash_out" && original.amountCents === 0) {
+        return state;
+      }
+
       const flippedBase: Transaction = {
         ...original,
         id: createId("transaction"),

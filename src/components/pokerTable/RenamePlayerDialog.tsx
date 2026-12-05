@@ -8,7 +8,7 @@ import type { GameAction } from "../../state/gameReducer";
 import { savePersonVenmoHandle } from "../../state/peopleStore";
 import { PersonNameAssist } from "../PersonNameAssist";
 import { VenmoHandleInput } from "../VenmoHandleInput";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 export type RenameDraft = {
   playerId: PlayerId;
@@ -89,7 +89,11 @@ export function RenamePlayerDialog({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      {...backdropCloseProps(() => setRenameDraft(null))}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -98,6 +102,12 @@ export function RenamePlayerDialog({
         aria-modal="true"
         aria-label="Rename player"
       >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirmRename();
+          }}
+        >
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Seat action</p>
@@ -108,6 +118,7 @@ export function RenamePlayerDialog({
             type="button"
             onClick={() => setRenameDraft(null)}
             title="Close"
+            aria-label="Close"
           >
             <X size={17} />
           </button>
@@ -150,10 +161,11 @@ export function RenamePlayerDialog({
           <button type="button" onClick={() => setRenameDraft(null)}>
             Cancel
           </button>
-          <button className="primary-button" type="button" onClick={confirmRename}>
+          <button className="primary-button" type="submit">
             Save name
           </button>
         </div>
+        </form>
       </section>
     </div>
   );

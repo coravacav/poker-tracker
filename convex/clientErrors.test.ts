@@ -81,7 +81,7 @@ describe("client error reports", () => {
     expect(JSON.stringify(row)).not.toMatch(/Alex|Blair|125|Zq3x/);
   });
 
-  it("drops reports over the rate limit or the row cap without failing", async () => {
+  it("drops reports over the rate limit without failing", async () => {
     const test = setup();
     // Distinct errors (by stack position), more than the bucket holds.
     for (let index = 0; index < 40; index += 1) {
@@ -97,8 +97,37 @@ describe("client error reports", () => {
     await capped.run(async (ctx) => {
       await ctx.db.insert("roomCounters", { name: "clientErrorRows", value: MAX_CLIENT_ERROR_ROWS });
     });
+    // A counter with no rows behind it has nothing to replace, so the report is dropped.
     await capped.mutation(api.clientErrors.report, base);
     expect(await rows(capped)).toHaveLength(0);
+  });
+
+  it("replaces the error seen longest ago once the row cap is reached", async () => {
+    const test = setup();
+    const now = Date.now();
+    await test.run(async (ctx) => {
+      await ctx.db.insert("clientErrors", {
+        fingerprint: "oldest",
+        ...base,
+        count: 1,
+        firstSeenAt: now - 2000,
+        lastSeenAt: now - 2000
+      });
+      await ctx.db.insert("clientErrors", {
+        fingerprint: "newer",
+        ...base,
+        count: 1,
+        firstSeenAt: now - 1000,
+        lastSeenAt: now - 1000
+      });
+      await ctx.db.insert("roomCounters", { name: "clientErrorRows", value: MAX_CLIENT_ERROR_ROWS });
+    });
+    await test.mutation(api.clientErrors.report, base);
+    const stored = await rows(test);
+    expect(stored).toHaveLength(2);
+    expect(stored.map((row) => row.fingerprint)).not.toContain("oldest");
+    expect(stored.map((row) => row.fingerprint)).toContain("newer");
+    expect(await rowCounter(test)).toBe(MAX_CLIENT_ERROR_ROWS);
   });
 
   it("deletes errors unseen for the retention period, in batches", async () => {

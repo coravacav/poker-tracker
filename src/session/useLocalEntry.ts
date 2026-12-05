@@ -3,7 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { GameState } from "../domain/pokerTypes";
 import { archiveGame } from "../state/gameArchive";
 import type { GameAction } from "../state/gameReducer";
-import { saveGameState } from "../state/persistence";
+import { trySaveGameState } from "../state/persistence";
 import {
   readLastVisitAt,
   shouldShowLocalEntry,
@@ -35,7 +35,7 @@ export function useLocalEntryTracking({
   setLocalEntryDestination
 }: LocalEntryTrackingOptions) {
   useEffect(() => {
-    if (sessionMode === "local" && !localEntry) saveGameState(localState);
+    if (sessionMode === "local" && !localEntry) trySaveGameState(localState);
   }, [localEntry, localState, sessionMode]);
 
   useEffect(() => {

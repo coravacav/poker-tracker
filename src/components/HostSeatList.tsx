@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { HostSeat } from "../session/types";
 import { useNow } from "./guestPlay/useNow";
-import { QrCode } from "./QrCode";
+import { ExpandableQrCode } from "./QrCode";
 
 type PhoneLink = { url: string; expiresAt: number };
 
@@ -149,9 +149,15 @@ export function HostSeatList({
                   </span>
                   {showPhoneLink ? (
                     <div className="host-phone-link" role="group" aria-label="Your phone link">
-                      <div className="share-qr" aria-label="Your phone link QR code">
-                        <QrCode value={phoneLink.url} size={180} level="M" marginSize={2} />
-                      </div>
+                      <ExpandableQrCode
+                        label="Your phone link QR code"
+                        title="Your phone link"
+                        subtitle={`Scan to play as ${seat.name}`}
+                        value={phoneLink.url}
+                        size={180}
+                        level="M"
+                        marginSize={2}
+                      />
                       <p className="muted">
                         Scan with your phone’s camera to play as {seat.name} there too: buy in, send chips, and
                         confirm entries. Works once, for 10 minutes, until you tap Done. Don’t share it: it opens your seat.

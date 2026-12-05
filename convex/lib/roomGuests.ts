@@ -1,7 +1,7 @@
 // Guest access: invitations, joining, guest requests, presence, and the host
 // controls that open, rotate, or revoke guest access.
 import { withoutAgreementMetadata } from "../../src/domain/agreementMetadata";
-import type { GameState } from "../../src/domain/pokerTypes";
+import type { GameState, Transaction } from "../../src/domain/pokerTypes";
 import { parseFriendCode } from "../../src/session/friendCode";
 import {
   applyHostedAction,
@@ -12,9 +12,11 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { cancelGuestAgreements, cancelSeatAgreements } from "./agreementCleanup";
+import { requireHostControl } from "./hostControl";
 import { hashSecret, sameHash, validIdentifier, validSecret } from "./capabilities";
+import { creationLimiter } from "./creationLimits";
 import { isDiscoverable, profileByFriendCode, publicHostProfile } from "./friendDiscovery";
-import { requireGuest, requireHost, roomByPublicId } from "./roomAccess";
+import { requireGuest, roomByPublicId } from "./roomAccess";
 import { fail } from "./roomErrors";
 import { GUEST_PRESENCE_INTERVAL_MS, presence } from "./roomPresence";
 import {
@@ -29,6 +31,18 @@ import { publicRoomWithActivity } from "./roomViews";
 
 /** Requests one guest may have waiting for the host at a time. */
 const MAX_PENDING_REQUESTS_PER_GUEST = 10;
+/**
+ * Largest single entry a guest may ask the host to record, matching the
+ * largest entry players may agree on between themselves (MAX_AGREEMENT_CENTS).
+ */
+export const MAX_GUEST_REQUEST_CENTS = 1_000_000;
+
+const TRANSACTION_PLAYER_FIELDS = [
+  "fromPlayerId",
+  "toPlayerId",
+  "coveredByPlayerId",
+  "coveredPlayerId"
+] as const;
 
 /**
  * Rejects every request still waiting in the room (when it ends) or from one
@@ -89,11 +103,13 @@ export async function joinRoomAsGuest(
   }
 
   const guestSecretHash = await hashSecret(guestSecret);
-  // A guest secret must not double as the room's invitation or watch link.
+  // A guest secret must not double as the room's invitation, watch, or host-pairing link.
   if (
     sameHash(room.inviteSecretHash, guestSecretHash) ||
+    sameHash(room.hostSecretHash, guestSecretHash) ||
     (room.spectatorSecretHash !== undefined && sameHash(room.spectatorSecretHash, guestSecretHash)) ||
-    (room.hostPhoneLinkHash !== undefined && sameHash(room.hostPhoneLinkHash, guestSecretHash))
+    (room.hostPhoneLinkHash !== undefined && sameHash(room.hostPhoneLinkHash, guestSecretHash)) ||
+    (room.hostDeviceLinkHash !== undefined && sameHash(room.hostDeviceLinkHash, guestSecretHash))
   ) {
     fail("INVALID_CAPABILITY", "Guest capability is invalid.");
   }
@@ -271,17 +287,39 @@ export async function joinWithFriendCode(
 
 export async function submitGuestTransactionRequest(
   ctx: MutationCtx,
-  args: { publicId: string; guestSecret: string; transaction: any }
+  args: { publicId: string; guestSecret: string; transaction: unknown }
 ) {
   const { room, guest } = await requireGuest(ctx, args.publicId, args.guestSecret);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
+  const state = room.state as GameState;
   const candidate = applyHostedAction(
-    room.state as GameState,
+    state,
     { type: "add_transaction", transaction: args.transaction },
     new Date().toISOString(),
     () => `transaction_${crypto.randomUUID()}`
   );
   if ("error" in candidate) fail("INVALID_ARGUMENT", candidate.error);
+
+  // Store the entry exactly as the dry run normalized it (unknown fields,
+  // legacy shapes, and client-claimed metadata dropped), without the server's
+  // id and time, which approval assigns afresh.
+  const added = candidate.state.transactions[candidate.state.transactions.length - 1];
+  if (!added) fail("INVALID_ARGUMENT", "Transaction details are required.");
+  const { id: _id, createdAt: _createdAt, ...normalized } = withoutAgreementMetadata(added);
+  const transaction = normalized as Omit<Transaction, "id" | "createdAt">;
+
+  if (transaction.amountCents > MAX_GUEST_REQUEST_CENTS) {
+    fail("INVALID_ARGUMENT", "That amount is larger than a guest can request.");
+  }
+  const activePlayerIds = new Set(
+    state.players.filter((player) => player.isActive).map((player) => player.id)
+  );
+  for (const field of TRANSACTION_PLAYER_FIELDS) {
+    const playerId = transaction[field];
+    if (playerId !== undefined && !activePlayerIds.has(playerId)) {
+      fail("INVALID_ARGUMENT", "Requests can only name players still at the table.");
+    }
+  }
 
   const pending = await ctx.db
     .query("roomGuestRequests")
@@ -293,10 +331,16 @@ export async function submitGuestTransactionRequest(
     fail("ROOM_LIMIT_REACHED", "Wait for the host to review your pending requests.");
   }
 
+  // A submit-and-reject loop can't flood the room with request rows.
+  const limit = await creationLimiter.limit(ctx, "guestTransactionRequest", { key: guest._id });
+  if (!limit.ok) {
+    fail("ROOM_LIMIT_REACHED", "You're sending requests quickly. Try again in a few minutes.");
+  }
+
   return await ctx.db.insert("roomGuestRequests", {
     roomId: room._id,
     guestId: guest._id,
-    transaction: withoutAgreementMetadata(args.transaction),
+    transaction,
     status: "pending",
     createdAt: Date.now()
   });
@@ -321,9 +365,9 @@ export async function recordGuestHeartbeat(
 
 export async function setRoomJoiningOpen(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; open: boolean }
+  args: { publicId: string; hostSecret: string; controllerId?: string; open: boolean }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   await ctx.db.patch(room._id, { joiningOpen: args.open });
   return null;
@@ -331,19 +375,35 @@ export async function setRoomJoiningOpen(
 
 export async function rotateRoomInvite(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; inviteSecret: string }
+  args: { publicId: string; hostSecret: string; controllerId?: string; inviteSecret: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   if (!validSecret(args.inviteSecret) || args.inviteSecret === args.hostSecret) {
     fail("INVALID_ARGUMENT", "New invitation capability is invalid.");
   }
   const inviteSecretHash = await hashSecret(args.inviteSecret);
-  if (room.spectatorSecretHash !== undefined && sameHash(room.spectatorSecretHash, inviteSecretHash)) {
+  if (
+    sameHash(room.hostSecretHash, inviteSecretHash) ||
+    (room.spectatorSecretHash !== undefined && sameHash(room.spectatorSecretHash, inviteSecretHash)) ||
+    (room.hostPhoneLinkHash !== undefined && sameHash(room.hostPhoneLinkHash, inviteSecretHash)) ||
+    (room.hostDeviceLinkHash !== undefined && sameHash(room.hostDeviceLinkHash, inviteSecretHash))
+  ) {
+    fail("INVALID_ARGUMENT", "New invitation capability is invalid.");
+  }
+  // Nor may it match a guest's own capability.
+  const guestWithSameSecret = await ctx.db
+    .query("roomGuests")
+    .withIndex("by_room_id_and_guest_secret_hash", (index) =>
+      index.eq("roomId", room._id).eq("guestSecretHash", inviteSecretHash)
+    )
+    .first();
+  if (guestWithSameSecret) {
     fail("INVALID_ARGUMENT", "New invitation capability is invalid.");
   }
   await ctx.db.patch(room._id, {
     inviteSecretHash,
+    inviteSecret: args.inviteSecret,
     joiningOpen: true,
     lastActivityAt: Date.now()
   });
@@ -352,9 +412,9 @@ export async function rotateRoomInvite(
 
 export async function revokeRoomGuest(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; guestId: Id<"roomGuests"> }
+  args: { publicId: string; hostSecret: string; controllerId?: string; guestId: Id<"roomGuests"> }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   const guest = await ctx.db.get("roomGuests", args.guestId);
   if (!guest || guest.roomId !== room._id) fail("INVALID_ARGUMENT", "Guest was not found.");
   const now = Date.now();
@@ -371,6 +431,8 @@ export async function revokeRoomGuest(
   // Also clears requests a guest revoked before this rule existed left behind.
   await rejectPendingGuestRequests(ctx, { guestId: guest._id }, now);
   await cancelGuestAgreements(ctx, guest._id, "revoked", { includeBounced: true });
+  // A revoked phone shows as offline right away, not when its heartbeat times out.
+  await presence.removeRoomUser(ctx, room.publicId, String(guest._id));
   // Entries this phone was asked to answer for its seat; ones sent while the
   // seat had no phone are the host's to answer and stay open.
   if (guest.playerId !== undefined) {

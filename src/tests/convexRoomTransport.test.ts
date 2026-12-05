@@ -41,7 +41,9 @@ class FakeClient {
     if (this.mutation.mock.calls.length > MAX_NOTIFYING_REQUESTS) return;
     void Promise.resolve().then(() => {
       const state = this.connectionState();
-      this.connectionListeners.forEach((notify) => notify(state));
+      this.connectionListeners.forEach((notify) => {
+        notify(state);
+      });
     });
   }
 
@@ -130,11 +132,11 @@ describe("convexRoomTransport with a lazily loaded client", () => {
 
     expect(listener).toHaveBeenCalledWith(false);
     clients[0].connected = true;
-    clients[0].connectionListeners.forEach((notify) => notify({ isWebSocketConnected: true }));
+    for (const notify of clients[0].connectionListeners) notify({ isWebSocketConnected: true });
     expect(listener).toHaveBeenLastCalledWith(true);
     expect(convexRoomTransport.connectionState()).toBe(true);
     // Other state changes (requests in flight) are not reported as reconnects.
-    clients[0].connectionListeners.forEach((notify) => notify({ isWebSocketConnected: true }));
+    for (const notify of clients[0].connectionListeners) notify({ isWebSocketConnected: true });
     expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();
     expect(clients[0].connectionListeners.size).toBe(0);

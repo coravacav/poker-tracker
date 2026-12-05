@@ -10,6 +10,8 @@ import { TableSetupPanel } from "../TableSetupPanel";
 type SetupModeProps = {
   state: GameState;
   dispatch: Dispatch<GameAction>;
+  forcedReadOnly?: boolean;
+  hostingSharedRoom?: boolean;
   readOnly: boolean;
   setReadOnly: (readOnly: boolean) => void;
   activePlayers: Player[];
@@ -21,6 +23,8 @@ type SetupModeProps = {
 export function SetupMode({
   state,
   dispatch,
+  forcedReadOnly = false,
+  hostingSharedRoom = false,
   readOnly,
   setReadOnly,
   activePlayers,
@@ -31,6 +35,8 @@ export function SetupMode({
     <div className="setup-mode">
       <TableSetupPanel
         dispatch={dispatch}
+        forcedReadOnly={forcedReadOnly}
+        hostingSharedRoom={hostingSharedRoom}
         readOnly={readOnly}
         setReadOnly={setReadOnly}
         state={state}

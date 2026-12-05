@@ -5,7 +5,7 @@ import type { PlayerId, PlayerLedgerSummary, Transaction } from "../../domain/po
 import { createId } from "../../state/seedGame";
 import { LedgerImpactPreview } from "../TransferPreview";
 import { TransferQuickAmountButtons } from "../TransferQuickAmountButtons";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 export type PartialCashOutDraft = {
   playerId: PlayerId;
@@ -69,7 +69,11 @@ export function PartialCashOutDialog({
     : 0;
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      {...backdropCloseProps(() => setPartialCashOutDraft(null))}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -78,6 +82,12 @@ export function PartialCashOutDialog({
         aria-modal="true"
         aria-label="Partial cash-out"
       >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirmPartialCashOut();
+          }}
+        >
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Partial cash-out</p>
@@ -88,6 +98,7 @@ export function PartialCashOutDialog({
             type="button"
             onClick={() => setPartialCashOutDraft(null)}
             title="Close"
+            aria-label="Close"
           >
             <X size={17} />
           </button>
@@ -167,10 +178,11 @@ export function PartialCashOutDialog({
           <button type="button" onClick={() => setPartialCashOutDraft(null)}>
             Cancel
           </button>
-          <button className="primary-button" type="button" onClick={confirmPartialCashOut}>
+          <button className="primary-button" type="submit">
             Record partial cash-out
           </button>
         </div>
+        </form>
       </section>
     </div>
   );

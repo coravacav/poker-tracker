@@ -1,8 +1,8 @@
 import { useCallback, useEffect } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { roomErrorCode, roomErrorMessage, SHARING_UNAVAILABLE_MESSAGE } from "./convexRoomTransport";
-import { guestRoomHash } from "./capabilities";
-import { loadGuestSession } from "./sessionPersistence";
+import { guestRoomHash, watchRoomHash } from "./capabilities";
+import { clearWatchCredentials, loadGuestSession, saveWatchCredentials } from "./sessionPersistence";
 import { normalizeRoomState, type SessionState } from "./sessionState";
 import type { RoomTransport } from "./types";
 
@@ -29,6 +29,12 @@ export function useSpectatorSession({
 
   useEffect(() => {
     if (!route || !presenceSessionId) return;
+    // Strip the watch secret from the URL bar/history while keeping it in tab storage for reloads.
+    saveWatchCredentials({ publicId: route.publicId, spectatorSecret: route.spectatorSecret });
+    const cleanHash = watchRoomHash(route.publicId);
+    if (window.location.hash !== cleanHash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${cleanHash}`);
+    }
     const subscribe = transport.subscribeSpectator;
     if (!transport.configured || !subscribe) {
       setSession((current) =>
@@ -89,6 +95,7 @@ export function useSpectatorSession({
    * opened: the room it hosts, the guest session in this tab, or else Home.
    */
   const leaveSpectating = useCallback(() => {
+    clearWatchCredentials();
     const guest = loadGuestSession();
     window.history.replaceState(
       null,

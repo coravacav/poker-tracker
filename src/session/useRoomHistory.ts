@@ -12,8 +12,12 @@ export function useRoomHistory(transport: RoomTransport) {
     }
     const credentials = loadRoomHistoryCredentials();
     if (credentials.length === 0) return;
-    const rooms = await transport.getRoomHistory(credentials);
-    setRoomHistory(rooms.sort((left, right) => right.createdAt - left.createdAt));
+    try {
+      const rooms = await transport.getRoomHistory(credentials);
+      setRoomHistory(rooms.sort((left, right) => right.createdAt - left.createdAt));
+    } catch {
+      // Offline or transient history fetch failures must not cause unhandled rejections.
+    }
   }, [transport]);
 
   useEffect(() => {

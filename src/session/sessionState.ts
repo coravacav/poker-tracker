@@ -1,12 +1,14 @@
 import type { GameState } from "../domain/pokerTypes";
 import { validatePersistedState } from "../domain/validation";
 import { migratePersistedState } from "../state/persistence";
-import { createCapability, parseInviteRoute, type InviteRoute } from "./capabilities";
+import { createCapability, createInviteUrl, parseInviteRoute, type InviteRoute } from "./capabilities";
 import {
   loadGuestSession,
   loadHostRecovery,
+  loadWatchCredentials,
   recoverGuestSession,
   saveHostRecovery,
+  saveWatchCredentials,
   watchPresenceSessionId
 } from "./sessionPersistence";
 import type {
@@ -36,6 +38,7 @@ export type GuestState = {
   room: GuestRoomProjection | null;
   connected: boolean;
   error: string | null;
+  notice?: string | null;
 };
 
 export type HostState = {
@@ -65,20 +68,26 @@ export type PairingState = {
   error: string | null;
 };
 
+/** Opening a one-time host-device pairing link: registers this device as a full dual-host controller. */
+export type PairingHostState = {
+  mode: "pairing_host";
+  route: Extract<InviteRoute, { kind: "host_device" }>;
+  error: string | null;
+};
+
 export type LocalState = { mode: "local"; notice: string | null };
 export type InvalidState = { mode: "invalid_invite"; message: string };
 export type SessionState =
   | LocalState
   | InviteState
   | PairingState
+  | PairingHostState
   | GuestState
   | SpectatorState
   | HostState
   | InvalidState;
 export type LocalEntryDestination = "play" | "setup";
 
-const ROOM_UNAVAILABLE_COPY =
-  "The shared room is unavailable. Your latest accepted game is safe on this device.";
 export const DEPLOYMENT_MISMATCH_COPY =
   "This shared room belongs to a different deployment. Your local copy is safe on this device.";
 
@@ -93,23 +102,33 @@ export function normalizeRoomState(value: unknown): GameState | null {
   return migratePersistedState(value);
 }
 
-/** Recovery record with the room's latest name and version; does not persist it. */
+/** Recovery record with the room's latest name, version, and synced invite/watch links; does not persist it. */
 export function withRoomMetadata(
   recovery: HostRecovery,
-  room: Pick<HostRoomProjection, "name" | "version">,
+  room: Pick<HostRoomProjection, "name" | "version" | "inviteSecret" | "spectatorSecret" | "watchLinkOn">,
   deploymentUrl: string | null
 ): HostRecovery {
-  return {
+  const next: HostRecovery = {
     ...recovery,
     roomName: room.name,
     lastKnownVersion: room.version,
     ...(deploymentUrl ? { deploymentUrl } : {})
   };
+  if (typeof room.inviteSecret === "string" && room.inviteSecret.length > 0) {
+    next.inviteSecret = room.inviteSecret;
+    next.inviteUrl = createInviteUrl(recovery.publicId, room.inviteSecret);
+  }
+  if (typeof room.spectatorSecret === "string" && room.spectatorSecret.length > 0) {
+    next.spectatorSecret = room.spectatorSecret;
+  } else if (room.watchLinkOn === false) {
+    delete next.spectatorSecret;
+  }
+  return next;
 }
 
 export function updateHostRecovery(
   recovery: HostRecovery,
-  room: Pick<HostRoomProjection, "name" | "version">,
+  room: Pick<HostRoomProjection, "name" | "version" | "inviteSecret" | "spectatorSecret" | "watchLinkOn">,
   deploymentUrl: string | null
 ): HostRecovery {
   const next = withRoomMetadata(recovery, room, deploymentUrl);
@@ -131,11 +150,32 @@ export function initialSession(localGameId: string, deploymentUrl: string | null
   if (route.kind === "host_phone") {
     return { mode: "pairing_phone", route, error: null };
   }
+  if (route.kind === "host_device") {
+    return { mode: "pairing_host", route, error: null };
+  }
   if (route.kind === "watch") {
+    saveWatchCredentials({ publicId: route.publicId, spectatorSecret: route.spectatorSecret });
     return {
       mode: "spectating",
       route,
       presenceSessionId: watchPresenceSessionId(route.publicId, () => createCapability(18)),
+      room: null,
+      connected: false,
+      error: null
+    };
+  }
+  if (route.kind === "watch_room") {
+    const credentials = loadWatchCredentials(route.publicId);
+    if (!credentials) {
+      return {
+        mode: "invalid_invite",
+        message: "This watch link is not available in this browser tab. Open the original watch link again."
+      };
+    }
+    return {
+      mode: "spectating",
+      route: { kind: "watch", publicId: credentials.publicId, spectatorSecret: credentials.spectatorSecret },
+      presenceSessionId: watchPresenceSessionId(credentials.publicId, () => createCapability(18)),
       room: null,
       connected: false,
       error: null

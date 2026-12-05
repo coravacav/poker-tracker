@@ -165,7 +165,7 @@
 
 .voided-row {
   color: var(--muted);
-  background: #f7f8f8;
+  background: var(--surface-muted);
   text-decoration: line-through;
 }
 
@@ -210,7 +210,7 @@
 .audit-card {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfc;
+  background: var(--surface-subtle);
 }
 
 .audit-card-main,

@@ -2,25 +2,85 @@
   color-scheme: light;
   --bg: #f4f6f5;
   --surface: #ffffff;
+  --surface-subtle: #fbfcfc;
   --surface-alt: #eef3f1;
+  --surface-muted: #f7f8f8;
+  --header-bg: rgba(255, 255, 255, 0.94);
+  --seat-bg: rgba(255, 255, 255, 0.96);
+  --seat-border: rgba(14, 44, 32, 0.26);
+  --preview-border: rgba(14, 44, 32, 0.18);
+  --backdrop: rgba(10, 18, 16, 0.48);
   --ink: #16201d;
   --muted: #64716c;
   --line: #d8e0dc;
   --line-strong: #aebdb6;
   --green: #146c43;
   --green-soft: #dff4e8;
+  --green-border: rgba(20, 108, 67, 0.36);
+  --primary-bg: var(--green);
+  --primary-hover: #0f5a37;
   --red: #b42318;
   --red-soft: #fde8e6;
+  --red-border: #f3c2bc;
+  --danger-bg: var(--red);
   --blue: #155eef;
   --blue-soft: #e6efff;
+  --venmo-ink: #0074de;
   --amber: #9a5b00;
   --amber-soft: #fff2cf;
+  --amber-surface: #fffaf0;
+  --amber-border: #f0d48a;
+  --start-glow: rgba(223, 244, 232, 0.8);
+  --snackbar-bg: #1d2521;
+  --snackbar-border: transparent;
   --shadow: 0 14px 36px rgba(19, 31, 27, 0.12);
+  --shadow-soft: 0 8px 20px rgba(1, 32, 21, 0.08);
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
   font-size: 16px;
   line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0f1714;
+    --surface: #16211d;
+    --surface-subtle: #1a2722;
+    --surface-alt: #1e2d27;
+    --surface-muted: #141d1a;
+    --header-bg: rgba(22, 33, 29, 0.92);
+    --seat-bg: rgba(22, 33, 29, 0.96);
+    --seat-border: rgba(206, 224, 215, 0.24);
+    --preview-border: rgba(206, 224, 215, 0.2);
+    --backdrop: rgba(4, 8, 7, 0.68);
+    --ink: #edf4f0;
+    --muted: #9eb2a8;
+    --line: #293b34;
+    --line-strong: #3d564c;
+    --green: #4cc38a;
+    --green-soft: #133124;
+    --green-border: rgba(76, 195, 138, 0.42);
+    --primary-bg: #177d4d;
+    --primary-hover: #1d945c;
+    --red: #f97066;
+    --red-soft: #36191a;
+    --red-border: rgba(249, 112, 102, 0.42);
+    --danger-bg: #c92a2a;
+    --blue: #6ea8fe;
+    --blue-soft: #172742;
+    --venmo-ink: #58a6ff;
+    --amber: #f5b942;
+    --amber-soft: #332710;
+    --amber-surface: #251f12;
+    --amber-border: rgba(245, 185, 66, 0.42);
+    --start-glow: rgba(20, 108, 67, 0.24);
+    --snackbar-bg: #24332c;
+    --snackbar-border: var(--line-strong);
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+    --shadow-soft: 0 8px 20px rgba(0, 0, 0, 0.32);
+  }
 }
 
 * {
@@ -69,7 +129,7 @@ textarea {
   border-radius: 7px;
   padding: 8px 10px;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
 }
 
 input[type="checkbox"] {

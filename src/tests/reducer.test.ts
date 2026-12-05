@@ -401,7 +401,7 @@ describe("gameReducer", () => {
   });
 
   it("restores a counted cash-out draft without overwriting a newer draft", () => {
-    let state = createDefaultGameState();
+    const state = createDefaultGameState();
     const player = state.players[0];
     const line = {
       denominationId: "blue",
@@ -729,7 +729,7 @@ describe("gameReducer", () => {
 
     const nextState = gameReducer(createDefaultGameState(), {
       type: "replace_state_from_import",
-      state: importedState as any
+      state: importedState as unknown as GameState
     });
 
     expect(nextState.schemaVersion).toBe(7);
@@ -945,6 +945,26 @@ describe("gameReducer", () => {
         flippedFromTransactionId: "buy-in"
       })
     );
+  });
+
+  it("does not flip a $0.00 cash-out into an invalid $0.00 buy-in", () => {
+    let state = createDefaultGameState();
+    const [player] = state.players;
+    state = gameReducer(state, {
+      type: "add_transaction",
+      transaction: {
+        id: "zero-cash-out",
+        type: "bank_cash_out",
+        cashOutKind: "final",
+        createdAt: "2026-05-10T00:00:00.000Z",
+        amountCents: 0,
+        fromPlayerId: player.id
+      }
+    });
+
+    const flipped = gameReducer(state, { type: "flip_transaction", transactionId: "zero-cash-out" });
+
+    expect(flipped).toBe(state);
   });
 
   it("clears coverage metadata when flipping a covered buy-in", () => {

@@ -1,7 +1,8 @@
 import { Bell, CheckCheck, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Player } from "../domain/pokerTypes";
 import type { SharedActivity, SharedNotification } from "../session/types";
+import { useDialogFocus } from "./useDialogFocus";
 
 type SharedNotificationsProps = {
   activity: SharedActivity;
@@ -29,9 +30,23 @@ export function SharedNotifications({
 }: SharedNotificationsProps) {
   const [open, setOpen] = useState(false);
   const unreadCount = activity.unreadNotificationCount;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useDialogFocus<HTMLElement>(open, () => setOpen(false));
+
+  // A press anywhere outside the button and panel closes the panel.
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && containerRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
 
   return (
-    <div className="shared-notifications">
+    <div className="shared-notifications" ref={containerRef}>
       <button
         className={`notification-button ${open ? "is-active" : ""}`}
         type="button"
@@ -45,7 +60,13 @@ export function SharedNotifications({
       </button>
 
       {open ? (
-        <section className="notification-popover" role="dialog" aria-label="Shared notifications">
+        <section
+          ref={panelRef}
+          tabIndex={-1}
+          className="notification-popover"
+          role="dialog"
+          aria-label="Shared notifications"
+        >
           <div className="notification-heading">
             <div>
               <p className="eyebrow">Shared room</p>

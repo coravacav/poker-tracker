@@ -4,7 +4,7 @@ import { formatCurrency } from "../../domain/money";
 import type { Player, PlayerLedgerSummary, Transaction } from "../../domain/pokerTypes";
 import { playerNameById } from "../../domain/settlement";
 import { createId } from "../../state/seedGame";
-import { useDialogFocus } from "../useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "../useDialogFocus";
 
 type DebtCoverageDialogProps = {
   coveredPlayerId: string;
@@ -81,7 +81,11 @@ export function DebtCoverageDialog({
     : 0;
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      {...backdropCloseProps(() => setCoveredPlayerId(null))}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -90,6 +94,13 @@ export function DebtCoverageDialog({
         aria-modal="true"
         aria-label="Cover full debt"
       >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!coveredByPlayerId || coverageAmountCents <= 0) return;
+            recordDebtCoverage();
+          }}
+        >
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Settlement adjustment</p>
@@ -99,6 +110,7 @@ export function DebtCoverageDialog({
             className="icon-button"
             type="button"
             title="Close"
+            aria-label="Close"
             onClick={() => setCoveredPlayerId(null)}
           >
             <X size={17} />
@@ -146,7 +158,7 @@ export function DebtCoverageDialog({
         </div>
 
         {covererSummary ? (
-          <div className="debt-coverage-preview" aria-label="Debt coverage preview">
+          <div className="debt-coverage-preview" role="group" aria-label="Debt coverage preview">
             <article className="preview-card">
               <div className="preview-card-heading">
                 <span>{playerNameById(players, coveredPlayerId)}</span>
@@ -176,13 +188,13 @@ export function DebtCoverageDialog({
           </button>
           <button
             className="primary-button"
-            type="button"
+            type="submit"
             disabled={!coveredByPlayerId || coverageAmountCents <= 0}
-            onClick={recordDebtCoverage}
           >
             Record debt coverage
           </button>
         </div>
+        </form>
       </section>
     </div>
   );

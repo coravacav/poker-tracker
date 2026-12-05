@@ -4,7 +4,8 @@ import { MAX_ROOM_GUESTS, normalizeGameState, sanitizeGuestState } from "../../s
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { publicHostProfile } from "./friendDiscovery";
-import { requireGuest, requireHost } from "./roomAccess";
+import { requireGuest, requireHost, requireHostAuth } from "./roomAccess";
+import { MAX_ROOM_HOST_DEVICES } from "./roomHosting";
 import { guestAgreements, hostAgreements } from "./roomAgreementViews";
 import { activityForRecipient, HOST_RECIPIENT_KEY } from "./roomNotifications";
 import { onlineWatchers, presence, watchLinkId } from "./roomPresence";
@@ -96,6 +97,12 @@ export async function guestRoomView(
       seats: await seatOptions(ctx, room, guest),
       guestRequests: await guestRequestsForGuest(ctx, guest),
       peerConfirm: room.peerConfirm === true,
+      inviteSecret:
+        room.status === "active" && room.joiningOpen !== false ? (room.inviteSecret ?? null) : null,
+      spectatorSecret:
+        room.spectatorSecretHash !== undefined && room.detailsPrunedAt === undefined
+          ? (room.spectatorSecret ?? null)
+          : null,
       agreements: await guestAgreements(ctx, room, guest)
     }
   );
@@ -128,24 +135,52 @@ export async function hostRoomView(
   ctx: QueryCtx,
   args: { publicId: string; hostSecret: string; controllerId: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const { room, hostDevice } = await requireHostAuth(ctx, args.publicId, args.hostSecret);
   const presentGuests = await presence.listRoom(ctx, room.publicId, true, MAX_ROOM_GUESTS);
   const onlineGuestIds = new Set(presentGuests.map((guest) => guest.userId));
-  const guestDocs = await ctx.db
+  // Every active guest (at most MAX_ROOM_GUESTS), then the most recently
+  // revoked ones, so revoked guests can never push active ones off the list.
+  const activeGuestDocs = await ctx.db
     .query("roomGuests")
-    .withIndex("by_room_id", (index) => index.eq("roomId", room._id))
+    .withIndex("by_room_id_and_revoked_at", (index) =>
+      index.eq("roomId", room._id).eq("revokedAt", undefined)
+    )
     .order("desc")
     .take(MAX_ROOM_GUESTS);
+  const revokedGuestDocs = await ctx.db
+    .query("roomGuests")
+    .withIndex("by_room_id_and_revoked_at", (index) =>
+      index.eq("roomId", room._id).gte("revokedAt", 0)
+    )
+    .order("desc")
+    .take(MAX_ROOM_GUESTS);
+  const guestDocs = [...activeGuestDocs, ...revokedGuestDocs];
+  const hostDeviceDocs = await ctx.db
+    .query("roomHostDevices")
+    .withIndex("by_room_id_and_revoked_at", (index) =>
+      index.eq("roomId", room._id).eq("revokedAt", undefined)
+    )
+    .order("desc")
+    .take(MAX_ROOM_HOST_DEVICES);
   const guestCount = presentGuests.length;
+  const activeControllerId = hostDevice ? hostDevice.controllerId : room.hostControllerId;
   return await publicRoomWithActivity(ctx, room, room.state as GameState, HOST_RECIPIENT_KEY, {
     guestCount,
     joiningOpen: room.joiningOpen !== false,
     visibleToFriends: room.visibleToFriends === true,
     friendProfileLinked: room.hostProfileId !== undefined,
+    inviteSecret: room.inviteSecret ?? null,
     watchLinkOn: room.spectatorSecretHash !== undefined,
     watchLinkId:
       room.spectatorSecretHash !== undefined ? watchLinkId(room.spectatorSecretHash) : null,
+    spectatorSecret: room.spectatorSecretHash !== undefined ? (room.spectatorSecret ?? null) : null,
     watcherCount: (await onlineWatchers(ctx, room)).length,
+    hostDevices: hostDeviceDocs.map((device) => ({
+      id: device._id,
+      label: device.label,
+      pairedAt: device.pairedAt
+    })),
+    currentHostDeviceId: hostDevice ? hostDevice._id : null,
     guests: guestDocs.map((guest) => ({
       id: guest._id,
       displayName: guestShownName(room, guest),
@@ -160,7 +195,7 @@ export async function hostRoomView(
     peerConfirm: room.peerConfirm === true,
     needsHost: await hostAgreements(ctx, room),
     controllerStatus:
-      room.hostControllerId === args.controllerId
+      activeControllerId === args.controllerId
         ? ("active" as const)
         : ("duplicate" as const)
   });

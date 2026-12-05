@@ -10,7 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { validIdentifier } from "./capabilities";
 import { syncFriendRoomListing } from "./friendDiscovery";
-import { requireHost } from "./roomAccess";
+import { requireActiveHostController } from "./roomAccess";
 import { appendAuditEvent, buildAuditEvent } from "./roomAudit";
 import { releaseChangedSeats } from "./roomSeats";
 import { fail } from "./roomErrors";
@@ -58,6 +58,23 @@ export function requireHostVersion(
  * authored ones leave it where it was, so the host's in-flight actions based
  * on the previous version can still be rebased.
  */
+/** Prefixes of the action ids the server makes for its own writes. */
+const SERVER_ACTION_ID_PREFIXES = ["agreement_", "guest_request_"];
+
+/**
+ * A host-supplied action id: well formed, and never one of the server's own
+ * (an agreed entry or an approved guest request), so a client can't mark one
+ * of those as already done or replay its result.
+ */
+export function requireClientActionId(clientActionId: string) {
+  if (
+    !validIdentifier(clientActionId) ||
+    SERVER_ACTION_ID_PREFIXES.some((prefix) => clientActionId.startsWith(prefix))
+  ) {
+    fail("INVALID_ARGUMENT", "Client action identity is invalid.");
+  }
+}
+
 export async function commitRoomAction(
   ctx: MutationCtx,
   room: Doc<"rooms">,
@@ -127,7 +144,12 @@ export async function commitRoomAction(
     now,
     options.actorLabel
   );
-  if (auditEvent) await appendAuditEvent(ctx, room._id, auditEvent);
+  if (auditEvent) {
+    // The room's creation event plus one per accepted action, this one included.
+    await appendAuditEvent(ctx, room._id, auditEvent, {
+      maxPossibleEvents: nextRoom.acceptedActionCount + 1
+    });
+  }
   return { room: nextRoom, state: applied.state };
 }
 
@@ -142,11 +164,12 @@ export async function decideGuestRequest(
     expectedVersion: number;
   }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
-  if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
-  if (room.hostControllerId !== args.controllerId) {
-    fail("DUPLICATE_CONTROLLER", "Another tab controls this hosted room.");
-  }
+  const { room } = await requireActiveHostController(
+    ctx,
+    args.publicId,
+    args.hostSecret,
+    args.controllerId
+  );
   const request = await ctx.db.get("roomGuestRequests", args.requestId);
   if (!request || request.roomId !== room._id || request.status !== "pending") {
     fail("INVALID_ARGUMENT", "This guest request is no longer pending.");
@@ -183,17 +206,16 @@ export async function applyHostAction(
     controllerId: string;
     expectedVersion: number;
     clientActionId: string;
-    action: any;
+    action: unknown;
   }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
-  if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
-  if (room.hostControllerId !== args.controllerId) {
-    fail("DUPLICATE_CONTROLLER", "Another tab controls this hosted room.");
-  }
-  if (!validIdentifier(args.clientActionId)) {
-    fail("INVALID_ARGUMENT", "Client action identity is invalid.");
-  }
+  const { room } = await requireActiveHostController(
+    ctx,
+    args.publicId,
+    args.hostSecret,
+    args.controllerId
+  );
+  requireClientActionId(args.clientActionId);
 
   const processed = await ctx.db
     .query("processedActions")

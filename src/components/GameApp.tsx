@@ -13,27 +13,47 @@ import type { RoomHistoryProjection, SharedActivity } from "../session/types";
 import type { GameAction } from "../state/gameReducer";
 import { createId } from "../state/seedGame";
 import type { GuestSeatControls } from "./gameApp/GuestSeatPrompt";
-import { ChipsTab, createChipsRequestIds } from "./guestPlay/ChipsTab";
-import { GuestTableTab } from "./guestPlay/GuestTableTab";
-import { InboxTab, waitingOnMeCount } from "./guestPlay/InboxTab";
+import { waitingOnMeCount } from "./guestPlay/agreementText";
+import { createChipsRequestIds } from "./guestPlay/chipsRequestIds";
 import type { ChipsDraft, PeerGuestControls } from "./guestPlay/types";
 import { useNow } from "./guestPlay/useNow";
-import { TransactionDrawer } from "./gameApp/TransactionDrawer";
 import { useLedgerOverview } from "./gameApp/useLedgerOverview";
 
-// Every mode and the audit drawer load as separate chunks, so Home paints without
-// the table and drag code. Play is preloaded as soon as a game screen is coming
-// (see preloadPlayMode); the rest once the browser is idle.
+// Every mode, guest tab, and drawer loads as a separate chunk, so Home paints
+// without the table and drag code. Play is preloaded as soon as a game screen
+// is coming (see preloadPlayMode); the rest once the browser is idle.
 const PlayMode = lazyWithPreload(() => import("./gameApp/PlayMode").then((module) => module.PlayMode));
 const SetupMode = lazyWithPreload(() => import("./gameApp/SetupMode").then((module) => module.SetupMode));
 const CashOutMode = lazyWithPreload(() => import("./CashOutMode").then((module) => module.CashOutMode));
 const SettleMode = lazyWithPreload(() => import("./gameApp/SettleMode").then((module) => module.SettleMode));
 const AuditDrawer = lazyWithPreload(() => import("./gameApp/AuditDrawer").then((module) => module.AuditDrawer));
+const TransactionDrawer = lazyWithPreload(() =>
+  import("./gameApp/TransactionDrawer").then((module) => module.TransactionDrawer)
+);
+const GuestTableTab = lazyWithPreload(() =>
+  import("./guestPlay/GuestTableTab").then((module) => module.GuestTableTab)
+);
+const ChipsTab = lazyWithPreload(() =>
+  import("./guestPlay/ChipsTab").then((module) => module.ChipsTab)
+);
+const InboxTab = lazyWithPreload(() =>
+  import("./guestPlay/InboxTab").then((module) => module.InboxTab)
+);
 
 /** Loads every lazily split game surface so switching to it never waits. */
 export function preloadGameApp(): Promise<unknown> {
   return Promise.all(
-    [PlayMode, SetupMode, CashOutMode, SettleMode, AuditDrawer].map((surface) => surface.preload())
+    [
+      PlayMode,
+      SetupMode,
+      CashOutMode,
+      SettleMode,
+      AuditDrawer,
+      TransactionDrawer,
+      GuestTableTab,
+      ChipsTab,
+      InboxTab
+    ].map((surface) => surface.preload())
   );
 }
 
@@ -48,6 +68,8 @@ type GameAppProps = {
   state: GameState;
   dispatch: Dispatch<GameAction>;
   forcedReadOnly: boolean;
+  hostingSharedRoom?: boolean;
+  syncPending?: boolean;
   guest: boolean;
   /** A guest's own seat and the seats they could take (shared rooms that have seats). */
   guestSeat?: GuestSeatControls;
@@ -57,6 +79,7 @@ type GameAppProps = {
   title?: string;
   sessionControls?: ReactNode;
   sessionNotice: string | null;
+  sessionStatus?: string | null;
   sharedActivity?: SharedActivity;
   onMarkNotificationsRead: () => void;
   onSubmitGuestTransaction: (transaction: Transaction) => void;
@@ -71,6 +94,8 @@ export function GameApp({
   state,
   dispatch,
   forcedReadOnly,
+  hostingSharedRoom = false,
+  syncPending = false,
   guest,
   guestSeat,
   peerGuest,
@@ -82,6 +107,7 @@ export function GameApp({
   onTurnOffWatchLink,
   sessionControls,
   sessionNotice,
+  sessionStatus = null,
   sharedActivity,
   initialMode,
   onHome
@@ -89,6 +115,7 @@ export function GameApp({
   const [mode, setMode] = useState<AppMode>(() => initialMode);
   const [manualReadOnly, setManualReadOnly] = useState(false);
   const readOnly = forcedReadOnly || manualReadOnly;
+  const cashOutInputReadOnly = manualReadOnly || guest || (forcedReadOnly && !syncPending);
   const [notice, setNotice] = useState<string | null>(null);
   const [transactionDrawerOpen, setTransactionDrawerOpen] = useState(false);
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
@@ -250,6 +277,8 @@ export function GameApp({
               denominations={state.settings.chipDenominations}
               dispatch={dispatch}
               drafts={state.cashOutDrafts}
+              hostingSharedRoom={hostingSharedRoom}
+              inputReadOnly={cashOutInputReadOnly}
               players={activePlayers}
               readOnly={readOnly}
               summaries={playerSummaries}
@@ -260,47 +289,51 @@ export function GameApp({
         guest={guest}
         guestTabs={peer ? { inboxCount, showSettle: settleAvailable } : undefined}
         chips={peer ? (
-          <ChipsTab
-            key={chipsDraft?.key ?? 0}
-            me={peer.me}
-            players={activePlayers}
-            summaryByPlayerId={summaryByPlayerId}
-            seats={peer.seats}
-            defaultBuyInCents={state.settings.defaultBuyInCents}
-            ended={peer.ended}
-            notice={notice ?? sessionNotice}
-            initialDraft={chipsDraft?.draft ?? null}
-            onDraftChange={(draft) =>
-              setChipsDraft((current) => ({ key: current?.key ?? 0, draft }))
-            }
-            requestIds={chipsRequestIds}
-            focusOnOpen={chipsDraft?.focus === true}
-            onSend={sendProposal}
-            onAskHost={() => setTransactionDrawerOpen(true)}
-          />
+          <LazyBoundary key="chips" fallback={modeFallback("Chips")}>
+            <ChipsTab
+              key={chipsDraft?.key ?? 0}
+              me={peer.me}
+              players={activePlayers}
+              summaryByPlayerId={summaryByPlayerId}
+              seats={peer.seats}
+              defaultBuyInCents={state.settings.defaultBuyInCents}
+              ended={peer.ended}
+              notice={notice ?? sessionNotice ?? sessionStatus}
+              initialDraft={chipsDraft?.draft ?? null}
+              onDraftChange={(draft) =>
+                setChipsDraft((current) => ({ key: current?.key ?? 0, draft }))
+              }
+              requestIds={chipsRequestIds}
+              focusOnOpen={chipsDraft?.focus === true}
+              onSend={sendProposal}
+              onAskHost={() => setTransactionDrawerOpen(true)}
+            />
+          </LazyBoundary>
         ) : null}
         inbox={peer ? (
-          <InboxTab
-            seatPlayerId={peer.me.id}
-            agreements={peer.agreements}
-            notice={peerNotice}
-            error={sessionNotice}
-            onAnswer={peer.onAnswer}
-            onCancel={peer.onCancel}
-            onDismiss={peer.onDismiss}
-            onResend={(agreement) =>
-              openChips(
-                {
-                  kind: agreement.kind,
-                  amountCents: agreement.amountCents,
-                  resendOf: agreement.id,
-                  ...(agreement.counterpartyPlayerId ? { counterpartyPlayerId: agreement.counterpartyPlayerId } : {}),
-                  ...(agreement.witnessPlayerId ? { witnessPlayerId: agreement.witnessPlayerId } : {})
-                },
-                true
-              )
-            }
-          />
+          <LazyBoundary key="inbox" fallback={modeFallback("Inbox")}>
+            <InboxTab
+              seatPlayerId={peer.me.id}
+              agreements={peer.agreements}
+              notice={peerNotice ?? sessionStatus}
+              error={sessionNotice}
+              onAnswer={peer.onAnswer}
+              onCancel={peer.onCancel}
+              onDismiss={peer.onDismiss}
+              onResend={(agreement) =>
+                openChips(
+                  {
+                    kind: agreement.kind,
+                    amountCents: agreement.amountCents,
+                    resendOf: agreement.id,
+                    ...(agreement.counterpartyPlayerId ? { counterpartyPlayerId: agreement.counterpartyPlayerId } : {}),
+                    ...(agreement.witnessPlayerId ? { witnessPlayerId: agreement.witnessPlayerId } : {})
+                  },
+                  true
+                )
+              }
+            />
+          </LazyBoundary>
         ) : null}
         ledgerLabel={ledgerLabel}
         title={title}
@@ -345,6 +378,8 @@ export function GameApp({
             <SetupMode
               state={state}
               dispatch={dispatch}
+              forcedReadOnly={forcedReadOnly}
+              hostingSharedRoom={hostingSharedRoom}
               readOnly={readOnly}
               setReadOnly={setManualReadOnly}
               activePlayers={activePlayers}
@@ -354,29 +389,31 @@ export function GameApp({
           </LazyBoundary>
         }
         play={peer ? (
-          <GuestTableTab
-            state={state}
-            me={peer.me}
-            notice={notice ?? sessionNotice}
-            activePlayers={activePlayers}
-            bankSummary={bankSummary}
-            cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
-            imbalanceCents={imbalanceCents}
-            summaryByPlayerId={summaryByPlayerId}
-            settleAvailable={settleAvailable}
-            waitingOnMe={inboxCount}
-            events={sharedActivity?.events ?? []}
-            live={!peer.ended}
-            onOpenChips={(kind) => {
-              // Keep what was being entered; only switch to the kind asked for.
-              const current = chipsDraft?.draft;
-              const nextKind = kind === "bank" ? "bank" : current && current.kind !== "bank" ? current.kind : "give";
-              openChips({ ...current, kind: nextKind });
-            }}
-            onOpenInbox={() => changeMode("inbox")}
-            onOpenSettle={() => changeMode("settle")}
-            onOpenAudit={() => setAuditDrawerOpen(true)}
-          />
+          <LazyBoundary key="guest_table" fallback={modeFallback("Table")}>
+            <GuestTableTab
+              state={state}
+              me={peer.me}
+              notice={notice ?? sessionNotice ?? sessionStatus}
+              activePlayers={activePlayers}
+              bankSummary={bankSummary}
+              cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
+              imbalanceCents={imbalanceCents}
+              summaryByPlayerId={summaryByPlayerId}
+              settleAvailable={settleAvailable}
+              waitingOnMe={inboxCount}
+              events={sharedActivity?.events ?? []}
+              live={!peer.ended}
+              onOpenChips={(kind) => {
+                // Keep what was being entered; only switch to the kind asked for.
+                const current = chipsDraft?.draft;
+                const nextKind = kind === "bank" ? "bank" : current && current.kind !== "bank" ? current.kind : "give";
+                openChips({ ...current, kind: nextKind });
+              }}
+              onOpenInbox={() => changeMode("inbox")}
+              onOpenSettle={() => changeMode("settle")}
+              onOpenAudit={() => setAuditDrawerOpen(true)}
+            />
+          </LazyBoundary>
         ) : (
           <LazyBoundary key="play" fallback={modeFallback("Play")}>
             <PlayMode
@@ -386,7 +423,7 @@ export function GameApp({
               guestSeat={guestSeat}
               readOnly={readOnly}
               notice={notice}
-              sessionNotice={sessionNotice}
+              sessionNotice={sessionNotice ?? sessionStatus}
               layoutEditing={layoutEditing}
               compactPlayerView={compactPlayerView}
               activePlayers={activePlayers}
@@ -424,18 +461,20 @@ export function GameApp({
       />
 
       {transactionDrawerOpen ? (
-        <TransactionDrawer
-          state={state}
-          guest={guest}
-          readOnly={readOnly}
-          activePlayers={activePlayers}
-          bankSummary={bankSummary}
-          summaryByPlayerId={summaryByPlayerId}
-          addTransaction={addTransaction}
-          onSubmitGuestTransaction={onSubmitGuestTransaction}
-          setTransactionDrawerOpen={setTransactionDrawerOpen}
-          defaultPlayerId={guest ? (guestSeat?.seatPlayerId ?? undefined) : undefined}
-        />
+        <LazyBoundary fallback={null}>
+          <TransactionDrawer
+            state={state}
+            guest={guest}
+            readOnly={readOnly}
+            activePlayers={activePlayers}
+            bankSummary={bankSummary}
+            summaryByPlayerId={summaryByPlayerId}
+            addTransaction={addTransaction}
+            onSubmitGuestTransaction={onSubmitGuestTransaction}
+            setTransactionDrawerOpen={setTransactionDrawerOpen}
+            defaultPlayerId={guest ? (guestSeat?.seatPlayerId ?? undefined) : undefined}
+          />
+        </LazyBoundary>
       ) : null}
 
       {auditDrawerOpen ? (

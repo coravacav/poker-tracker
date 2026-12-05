@@ -11,7 +11,7 @@ import type {
 import type { SharedAuditEvent } from "../session/types";
 import type { GameAction } from "../state/gameReducer";
 import { ChipBreakdown } from "./ChipBreakdown";
-import { useDialogFocus } from "./useDialogFocus";
+import { backdropCloseProps, useDialogFocus } from "./useDialogFocus";
 
 type TransactionTableProps = {
   dispatch: Dispatch<GameAction>;
@@ -92,6 +92,16 @@ function eventTime(createdAt: number): string {
   });
 }
 
+/**
+ * Debt coverage has no opposite entry, and reversing a $0 cash-out (a final count of
+ * zero chips) would record a $0 buy-in, which is not a valid transaction.
+ */
+function canReverse(transaction: Transaction): boolean {
+  if (transaction.type === "debt_coverage") return false;
+  if (transaction.type === "bank_cash_out" && transaction.amountCents === 0) return false;
+  return true;
+}
+
 function CorrectionDialog({
   kind,
   transaction,
@@ -113,7 +123,11 @@ function CorrectionDialog({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      {...backdropCloseProps(onCancel)}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -141,18 +155,20 @@ function CorrectionDialog({
             : "This keeps the original in the audit history but removes it from active totals."}
         </p>
 
-        {kind === "void" ? (
-          <label>
-            <span>Reason</span>
-            <input autoFocus value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
-          </label>
-        ) : null}
+        <form onSubmit={submit}>
+          {kind === "void" ? (
+            <label>
+              <span>Reason</span>
+              <input autoFocus value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
+            </label>
+          ) : null}
 
-        <form className="modal-actions" onSubmit={submit}>
-          <button type="button" onClick={onCancel}>Cancel</button>
-          <button className={kind === "void" ? "danger-button" : "primary-button"} type="submit">
-            {kind === "reverse" ? "Reverse transaction" : "Void transaction"}
-          </button>
+          <div className="modal-actions">
+            <button type="button" onClick={onCancel}>Cancel</button>
+            <button className={kind === "void" ? "danger-button" : "primary-button"} type="submit">
+              {kind === "reverse" ? "Reverse transaction" : "Void transaction"}
+            </button>
+          </div>
         </form>
       </section>
     </div>
@@ -295,8 +311,8 @@ export function TransactionTable({
     if (
       hideActions ||
       readOnly ||
-      !!transaction.voidedAt ||
-      (kind === "reverse" && transaction.type === "debt_coverage")
+      transaction.voidedAt ||
+      (kind === "reverse" && !canReverse(transaction))
     ) {
       return;
     }
@@ -439,7 +455,7 @@ export function TransactionTable({
           className="text-button audit-action"
           type="button"
           aria-label="Reverse transaction"
-          disabled={readOnly || !!transaction.voidedAt || transaction.type === "debt_coverage"}
+          disabled={readOnly || !!transaction.voidedAt || !canReverse(transaction)}
           title="Record an opposite transaction while keeping this entry in history"
           onClick={() => openCorrection("reverse", transaction)}
         >

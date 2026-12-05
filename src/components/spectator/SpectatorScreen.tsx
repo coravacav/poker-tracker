@@ -7,6 +7,7 @@ import { ChipKey } from "../ChipKey";
 import { CurrencyProvider } from "../CurrencyContext";
 import { useLedgerOverview } from "../gameApp/useLedgerOverview";
 import { PokerTable } from "../PokerTable";
+import { RoomQrShareButton } from "../SharingControls";
 import { SettlementPanel } from "../SettlementPanel";
 import { SpectatorFeed } from "./SpectatorFeed";
 
@@ -14,6 +15,7 @@ type SpectatorScreenProps = {
   room: SpectatorRoomProjection | null;
   connected: boolean;
   error: string | null;
+  watchUrl?: string;
   onLeave: () => void;
 };
 
@@ -24,7 +26,7 @@ const ignoreAction = () => undefined;
 const refuseTransaction = () => false;
 
 /** The watch link: a live, read-only table, feed, chip key, and (once it is time) the results. */
-export function SpectatorScreen({ room, connected, error, onLeave }: SpectatorScreenProps) {
+export function SpectatorScreen({ room, connected, error, watchUrl, onLeave }: SpectatorScreenProps) {
   if (!room) {
     return (
       <main className="guest-join-page">
@@ -46,13 +48,14 @@ export function SpectatorScreen({ room, connected, error, onLeave }: SpectatorSc
       </main>
     );
   }
-  return <SpectatorGame room={room} connected={connected} error={error} onLeave={onLeave} />;
+  return <SpectatorGame room={room} connected={connected} error={error} watchUrl={watchUrl} onLeave={onLeave} />;
 }
 
 function SpectatorGame({
   room,
   connected,
   error,
+  watchUrl,
   onLeave
 }: SpectatorScreenProps & { room: SpectatorRoomProjection }) {
   const { state } = room;
@@ -89,6 +92,7 @@ function SpectatorGame({
               {connected || ended ? <Eye size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
               {status}
             </span>
+            <RoomQrShareButton roomName={room.name} watchUrl={watchUrl} />
             <button className="text-button" type="button" onClick={onLeave}>
               <LogOut size={15} /> Leave
             </button>

@@ -5,7 +5,7 @@
   z-index: 40;
   display: grid;
   padding: 18px;
-  background: rgba(10, 18, 16, 0.48);
+  background: var(--backdrop);
 }
 
 .modal-backdrop {

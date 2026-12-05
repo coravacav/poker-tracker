@@ -48,7 +48,7 @@
   border-radius: 999px;
   padding: 1px 8px;
   color: #fff;
-  background: var(--green);
+  background: var(--primary-bg);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -134,7 +134,7 @@
   align-items: center;
   width: 100%;
   min-height: 44px;
-  border: 1px solid #f0d48a;
+  border: 1px solid var(--amber-border);
   border-radius: 8px;
   padding: 0 12px;
   color: var(--amber);
@@ -293,9 +293,9 @@
 }
 
 .guest-quick-amounts button[aria-pressed="true"] {
-  border-color: var(--green);
+  border-color: var(--primary-bg);
   color: #fff;
-  background: var(--green);
+  background: var(--primary-bg);
 }
 
 .guest-chips-summary {
@@ -430,7 +430,7 @@
 }
 
 .guest-not-right {
-  border-color: #f3c2bc;
+  border-color: var(--red-border);
   color: var(--red);
 }
 
@@ -459,7 +459,7 @@
 
 .guest-inbox-row.is-bounced {
   flex-wrap: wrap;
-  border-color: #f0d48a;
+  border-color: var(--amber-border);
   background: var(--amber-soft);
 }
 
@@ -548,10 +548,10 @@
 .host-needs {
   display: grid;
   gap: 8px;
-  border: 1px solid #f0d48a;
+  border: 1px solid var(--amber-border);
   border-radius: 10px;
   padding: 10px 12px;
-  background: #fffaf0;
+  background: var(--amber-surface);
 }
 
 .host-needs .host-seat-heading {

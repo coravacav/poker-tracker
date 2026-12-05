@@ -62,6 +62,7 @@ export function TableToolbar({
             </>
           )}
         </p>
+        {/* biome-ignore lint/a11y/useHeadingContent: exactly one of the two spans is exposed at a time, so the heading always has a name. */}
         <h2>
           <span className="table-view-only" aria-hidden={compactView}>
             Table Layout
@@ -117,7 +118,7 @@ export function TableToolbar({
           </div>
         ) : null}
         {layoutEditing ? (
-          <div className="shape-segments" aria-label="Table shape">
+          <div className="shape-segments" role="group" aria-label="Table shape">
             {SHAPES.map(({ shape, label }) => (
               <button
                 key={shape}

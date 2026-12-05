@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TransactionTable } from "../components/TransactionTable";
 
@@ -109,5 +109,69 @@ describe("TransactionTable chip breakdown", () => {
     expect(screen.getByText("owes")).toBeInTheDocument();
     expect(screen.getByText("Food")).toBeInTheDocument();
     expect(screen.getByText("Poker")).toBeInTheDocument();
+  });
+
+  it("disables Reverse on a $0 cash-out, which would otherwise record a $0 buy-in", () => {
+    const dispatch = vi.fn();
+    render(
+      <TransactionTable
+        dispatch={dispatch}
+        players={[{ id: "alex", name: "Alex", seatIndex: 0, isActive: true }]}
+        readOnly={false}
+        transactions={[
+          {
+            id: "zero",
+            type: "bank_cash_out",
+            cashOutKind: "final",
+            createdAt: "2026-01-01T00:00:00Z",
+            amountCents: 0,
+            fromPlayerId: "alex"
+          },
+          {
+            id: "paid",
+            type: "bank_cash_out",
+            cashOutKind: "final",
+            createdAt: "2026-01-01T01:00:00Z",
+            amountCents: 1200,
+            fromPlayerId: "alex"
+          }
+        ]}
+        variant="compact"
+      />
+    );
+
+    const reverse = screen.getAllByRole("button", { name: "Reverse transaction" });
+    const disabled = reverse.filter((button) => (button as HTMLButtonElement).disabled);
+    expect(disabled).toHaveLength(1);
+    fireEvent.click(disabled[0]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The $0 entry can still be voided.
+    for (const button of screen.getAllByRole("button", { name: "Void transaction" })) {
+      expect(button).not.toBeDisabled();
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("submits a void with its reason when Enter is pressed in the reason field", () => {
+    const dispatch = vi.fn();
+    render(
+      <TransactionTable
+        dispatch={dispatch}
+        players={[{ id: "alex", name: "Alex", seatIndex: 0, isActive: true }]}
+        readOnly={false}
+        transactions={[
+          { id: "buy", type: "bank_buy_in", createdAt: "2026-01-01", amountCents: 2000, toPlayerId: "alex" }
+        ]}
+        variant="compact"
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Void transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "Void transaction" });
+    const reason = within(dialog).getByRole("textbox", { name: "Reason" });
+    fireEvent.change(reason, { target: { value: "Typo" } });
+    fireEvent.submit(reason.closest("form")!);
+    expect(dispatch).toHaveBeenCalledWith({ type: "void_transaction", transactionId: "buy", reason: "Typo" });
+    expect(dialog).not.toBeInTheDocument();
   });
 });

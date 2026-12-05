@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useMemo, useReducer } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CashOutMode } from "../components/CashOutMode";
 import { buildPlayerSummaries, calculateBankSummary } from "../domain/ledger";
 import type { GameState } from "../domain/pokerTypes";
-import { gameReducer } from "../state/gameReducer";
+import { gameReducer, type GameAction } from "../state/gameReducer";
 import { createDefaultGameState } from "../state/seedGame";
 
 function initialState(): GameState {
@@ -152,5 +152,77 @@ describe("CashOutMode", () => {
     expect(within(card).getAllByText(/earlier/i)).toHaveLength(1);
     expect(within(card).getByText("Final count $15.00.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Correct count" })).toBeInTheDocument();
+  });
+
+  it("buffers chip counts while hosting so typing does not dispatch per keystroke or disable inputs", () => {
+    const dispatched: GameAction[] = [];
+    function HostedHarness({ readOnly = false, inputReadOnly = false }: { readOnly?: boolean; inputReadOnly?: boolean }) {
+      const [state, rawDispatch] = useReducer(gameReducer, undefined, initialState);
+      const dispatch = (action: GameAction) => {
+        dispatched.push(action);
+        rawDispatch(action);
+      };
+      const summaries = useMemo(() => buildPlayerSummaries(state.players, state.transactions), [state]);
+      const bank = useMemo(() => calculateBankSummary(state.transactions), [state]);
+      return (
+        <CashOutMode
+          bankSummary={bank}
+          denominations={state.settings.chipDenominations}
+          dispatch={dispatch}
+          drafts={state.cashOutDrafts}
+          hostingSharedRoom
+          inputReadOnly={inputReadOnly}
+          players={state.players}
+          readOnly={readOnly}
+          summaries={summaries}
+          transactions={state.transactions}
+        />
+      );
+    }
+
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<HostedHarness />);
+      const blueInput = screen.getByLabelText("Player 1 Blue chip count");
+      const redInput = screen.getByLabelText("Player 1 Red chip count");
+
+      fireEvent.change(blueInput, { target: { value: "1" } });
+      fireEvent.change(blueInput, { target: { value: "3" } });
+      fireEvent.change(redInput, { target: { value: "5" } });
+
+      // Total updates immediately while typing, without dispatching save_cash_out_draft per keystroke.
+      expect(dispatched).toHaveLength(0);
+      expect(screen.getAllByText("$20.00").length).toBeGreaterThanOrEqual(2);
+
+      // Even while a previous host mutation is temporarily in flight (readOnly=true, inputReadOnly=false),
+      // chip inputs stay enabled so focus is never kicked out mid-typing.
+      rerender(<HostedHarness readOnly inputReadOnly={false} />);
+      expect(blueInput).toBeEnabled();
+      expect(redInput).toBeEnabled();
+
+      // Blurring once ready flushes a single save_cash_out_draft.
+      rerender(<HostedHarness readOnly={false} inputReadOnly={false} />);
+      fireEvent.blur(redInput);
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0]).toMatchObject({
+        type: "save_cash_out_draft",
+        draft: {
+          lines: [
+            expect.objectContaining({ denominationId: "blue", count: 3 }),
+            expect.objectContaining({ denominationId: "red", count: 5 })
+          ]
+        }
+      });
+
+      // Typing more and clicking Record cash-out uses the latest buffered values immediately.
+      fireEvent.change(blueInput, { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Record cash-out" }));
+      expect(dispatched[dispatched.length - 1]).toMatchObject({
+        type: "record_cash_out",
+        transaction: expect.objectContaining({ amountCents: 2500 })
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

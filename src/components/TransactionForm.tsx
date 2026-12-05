@@ -312,7 +312,7 @@ export function TransactionForm({
           chipDenominations.length === 0 ? (
             <div className="notice notice-warning">The host has not configured chip denominations.</div>
           ) : (
-            <div className="guest-final-chip-count" aria-label="Final chip counts">
+            <div className="guest-final-chip-count" role="group" aria-label="Final chip counts">
               {finalChipLines.map((line) => (
                 <label className="chip-count-line" key={line.denominationId}>
                   <span className="chip-swatch" style={{ backgroundColor: line.colorHex }} />

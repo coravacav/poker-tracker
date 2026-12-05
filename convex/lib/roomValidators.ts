@@ -125,6 +125,10 @@ export const agreementViewValidator = v.object({
 export const guestViewValidator = guestRoomValidator.extend({
   /** "Players confirm each other" is on: Chips entries go to other players, not the host. */
   peerConfirm: v.boolean(),
+  /** Active player invite secret while the room is active and accepting guests (for mobile QR sharing). */
+  inviteSecret: v.union(v.string(), v.null()),
+  /** Active watch link secret while the watch link is on (for mobile QR sharing). */
+  spectatorSecret: v.union(v.string(), v.null()),
   agreements: v.object({
     /** Open entries this guest can confirm (or say they saw), oldest first. */
     needsMe: v.array(agreementViewValidator),
@@ -175,15 +179,32 @@ export const endResultValidator = publicRoomValidator.extend({
   activity: activityValidator,
   duplicate: v.optional(v.boolean())
 });
+export const hostDeviceValidator = v.object({
+  id: v.id("roomHostDevices"),
+  label: v.string(),
+  pairedAt: v.number()
+});
+export const joinHostDeviceResultValidator = publicRoomValidator.extend({
+  localGameId: v.string(),
+  hostDeviceId: v.id("roomHostDevices"),
+  inviteSecret: v.union(v.string(), v.null()),
+  spectatorSecret: v.union(v.string(), v.null())
+});
 export const hostRoomValidator = publicRoomValidator.extend({
   activity: activityValidator,
   guestCount: v.number(),
   joiningOpen: v.boolean(),
   visibleToFriends: v.boolean(),
   friendProfileLinked: v.boolean(),
+  inviteSecret: v.union(v.string(), v.null()),
   watchLinkOn: v.boolean(),
   watchLinkId: v.union(v.string(), v.null()),
+  spectatorSecret: v.union(v.string(), v.null()),
   watcherCount: v.number(),
+  /** Paired secondary host devices (non-revoked), newest first. */
+  hostDevices: v.array(hostDeviceValidator),
+  /** Non-null when this caller is a paired host device rather than the primary host. */
+  currentHostDeviceId: v.union(v.id("roomHostDevices"), v.null()),
   guests: v.array(v.object({
     id: v.id("roomGuests"),
     displayName: v.string(),

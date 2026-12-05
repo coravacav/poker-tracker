@@ -235,6 +235,7 @@
     min-height: 40px;
   }
 
+  .guest-session-controls > .room-qr-share-button,
   .guest-session-controls > .guest-leave-button {
     order: 1;
     flex: none;
@@ -282,10 +283,10 @@
     max-width: 560px;
     min-height: 52px;
     margin-inline: auto;
-    border-color: transparent;
+    border-color: var(--snackbar-border);
     padding: 8px 10px 8px 16px;
     color: #fff;
-    background: #1d2521;
+    background: var(--snackbar-bg);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   }
 

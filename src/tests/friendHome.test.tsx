@@ -136,4 +136,49 @@ describe("friend discovery on Home", () => {
     expect(result.current.friendError).toBeNull();
     expect(result.current.friendProfile).toMatchObject({ schemaVersion: 1, displayName: "Alex" });
   });
+
+  it("preserves #/room/<publicId> when following a host inside a guest room and clears #/friend/ hashes", async () => {
+    localStorage.clear();
+    const hostFriendCode = "9876ZYXWVUTSRQPNMLKJ";
+    const lookupFriendProfile = vi.fn(async (friendCode: string) => ({
+      friendCode,
+      displayName: "Blair"
+    }));
+    const transport = {
+      configured: true,
+      lookupFriendProfile,
+      subscribeFriendActivity: vi.fn(() => () => undefined)
+    } as unknown as RoomTransport;
+
+    window.history.replaceState(null, "", "/#/room/room_public_123456");
+    const { result, unmount } = renderHook(() =>
+      useFriendDiscovery({
+        transport,
+        sessionRef: { current: { mode: "local", notice: null } },
+        setSession: vi.fn(),
+        setLocalEntry: vi.fn(),
+        refreshRoomHistory: async () => undefined
+      })
+    );
+
+    await act(() => result.current.addFriend(hostFriendCode));
+    expect(window.location.hash).toBe("#/room/room_public_123456");
+    unmount();
+
+    // When opened via a #/friend/<code> link, following clears that hash.
+    localStorage.clear();
+    window.history.replaceState(null, "", `/#/friend/${hostFriendCode}`);
+    const second = renderHook(() =>
+      useFriendDiscovery({
+        transport,
+        sessionRef: { current: { mode: "local", notice: null } },
+        setSession: vi.fn(),
+        setLocalEntry: vi.fn(),
+        refreshRoomHistory: async () => undefined
+      })
+    );
+    await act(() => second.result.current.addFriend(hostFriendCode));
+    expect(window.location.hash).toBe("");
+    second.unmount();
+  });
 });

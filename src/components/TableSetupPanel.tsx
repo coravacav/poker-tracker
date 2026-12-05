@@ -1,5 +1,5 @@
 import { ShieldCheck, ShieldOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import {
   CURRENCY_NAMES,
@@ -16,6 +16,8 @@ import { ExportImportControls } from "./ExportImportControls";
 
 type TableSetupPanelProps = {
   dispatch: Dispatch<GameAction>;
+  forcedReadOnly?: boolean;
+  hostingSharedRoom?: boolean;
   readOnly: boolean;
   setReadOnly: (value: boolean) => void;
   state: GameState;
@@ -25,18 +27,38 @@ const quickBuyInAmountsCents = [500, 1000, 2000, 5000, 10000] as const;
 
 export function TableSetupPanel({
   dispatch,
+  forcedReadOnly = false,
+  hostingSharedRoom = false,
   readOnly,
   setReadOnly,
   state
 }: TableSetupPanelProps) {
+  const [gameNameInput, setGameNameInput] = useState(state.settings.gameName);
+  const [gameNameFocused, setGameNameFocused] = useState(false);
+  const skipNextGameNameBlurCommit = useRef(false);
   const [buyInInput, setBuyInInput] = useState(
     centsToInputValue(state.settings.defaultBuyInCents)
   );
   const [buyInError, setBuyInError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!gameNameFocused) {
+      setGameNameInput(state.settings.gameName);
+    }
+  }, [gameNameFocused, state.settings.gameName]);
+
+  useEffect(() => {
     setBuyInInput(centsToInputValue(state.settings.defaultBuyInCents));
   }, [state.settings.defaultBuyInCents]);
+
+  function commitGameName() {
+    if (readOnly) return;
+    const trimmed = gameNameInput.trim();
+    setGameNameInput(trimmed);
+    if (trimmed !== state.settings.gameName.trim() || trimmed !== state.settings.gameName) {
+      dispatch({ type: "set_game_name", name: trimmed });
+    }
+  }
 
   function setBuyIn(cents: number) {
     setBuyInInput(centsToInputValue(cents));
@@ -91,10 +113,27 @@ export function TableSetupPanel({
           <input
             disabled={readOnly}
             type="text"
-            value={state.settings.gameName}
-            onChange={(event) =>
-              dispatch({ type: "set_game_name", name: event.currentTarget.value })
-            }
+            value={gameNameInput}
+            onFocus={() => setGameNameFocused(true)}
+            onBlur={() => {
+              setGameNameFocused(false);
+              if (skipNextGameNameBlurCommit.current) {
+                skipNextGameNameBlurCommit.current = false;
+                return;
+              }
+              commitGameName();
+            }}
+            onChange={(event) => {
+              skipNextGameNameBlurCommit.current = false;
+              setGameNameInput(event.currentTarget.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                skipNextGameNameBlurCommit.current = true;
+                commitGameName();
+              }
+            }}
           />
         </label>
 
@@ -149,15 +188,25 @@ export function TableSetupPanel({
 
         <button
           className="text-button"
+          disabled={forcedReadOnly}
           type="button"
           onClick={() => setReadOnly(!readOnly)}
-          title="Toggle read-only audit mode"
+          title={
+            forcedReadOnly
+              ? "Read-only mode is controlled by the shared session right now"
+              : "Toggle read-only audit mode"
+          }
         >
           {readOnly ? <ShieldCheck size={16} /> : <ShieldOff size={16} />}
           {readOnly ? "Read-only" : "Editable"}
         </button>
 
-        <ExportImportControls dispatch={dispatch} readOnly={readOnly} state={state} />
+        <ExportImportControls
+          dispatch={dispatch}
+          hostingSharedRoom={hostingSharedRoom}
+          readOnly={readOnly}
+          state={state}
+        />
         {buyInError ? <span className="inline-error">{buyInError}</span> : null}
         {venmoHidden ? (
           <span className="inline-hint setup-field-wide">

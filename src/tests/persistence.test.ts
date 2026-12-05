@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { validatePersistedState } from "../domain/validation";
-import { loadGameState, migratePersistedState, STORAGE_KEY } from "../state/persistence";
+import {
+  loadGameState,
+  loadSavedGameState,
+  migratePersistedState,
+  STORAGE_KEY
+} from "../state/persistence";
+import { listQuarantined } from "../state/storageQuarantine";
 import { createDefaultGameState } from "../state/seedGame";
 
 describe("chip count persistence", () => {
@@ -215,5 +221,23 @@ describe("chip count persistence", () => {
 
     state.transactions[1].coveredByPlayerId = "missing";
     expect(validatePersistedState(JSON.parse(JSON.stringify(state)))).toBe(false);
+  });
+});
+
+describe("loading malformed saves", () => {
+  it("quarantines saves with null players or transactions instead of crashing", () => {
+    for (const broken of [
+      { ...createDefaultGameState(), players: [null] },
+      { ...createDefaultGameState(), transactions: [null] }
+    ]) {
+      localStorage.clear();
+      const raw = JSON.stringify(broken);
+      localStorage.setItem(STORAGE_KEY, raw);
+
+      expect(() => loadSavedGameState()).not.toThrow();
+      localStorage.setItem(STORAGE_KEY, raw);
+      expect(loadSavedGameState()).toBeNull();
+      expect(listQuarantined().some((record) => record.reason === "invalid")).toBe(true);
+    }
   });
 });

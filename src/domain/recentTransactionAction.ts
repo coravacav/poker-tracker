@@ -1,6 +1,12 @@
 import type { Player, Transaction } from "./pokerTypes";
 
 export const RECENT_TRANSACTION_UNDO_WINDOW_MS = 30_000;
+/**
+ * How far in the future an action may appear to be and still count as recent.
+ * Shared-room entries are stamped with the server's clock, so a device running
+ * a few seconds behind would otherwise never see Undo for them.
+ */
+export const RECENT_TRANSACTION_CLOCK_SKEW_TOLERANCE_MS = 5_000;
 
 export type RecentTransactionAction = {
   kind: "create" | "void";
@@ -152,7 +158,10 @@ export function isRecentTransactionAction(
   }
 
   const ageMs = nowMs - occurredAtMs;
-  return ageMs >= 0 && ageMs < RECENT_TRANSACTION_UNDO_WINDOW_MS;
+  return (
+    ageMs >= -RECENT_TRANSACTION_CLOCK_SKEW_TOLERANCE_MS &&
+    ageMs < RECENT_TRANSACTION_UNDO_WINDOW_MS
+  );
 }
 
 /** A short sentence naming what Undo would reverse, such as "Casey rebought $20.00". */

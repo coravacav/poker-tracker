@@ -231,6 +231,7 @@ export function PokerTable({
       >
         <div
           className={tableClassName}
+          role="group"
           aria-label={compactView ? "Players" : "Poker seating"}
           style={
             compactView

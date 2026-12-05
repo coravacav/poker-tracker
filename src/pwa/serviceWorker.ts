@@ -5,7 +5,14 @@
  * caches all of them, so one online visit is enough for the whole app (lazy chunks
  * included) to work offline.
  */
-import { precacheName, routeRequest, staleCacheNames, type PrecacheManifest } from "./swRouting";
+import {
+  isBuildAssetRequest,
+  precacheName,
+  routeRequest,
+  shouldFallbackNavigationResponse,
+  staleCacheNames,
+  type PrecacheManifest
+} from "./swRouting";
 
 declare const __PRECACHE_MANIFEST__: PrecacheManifest;
 declare const self: ServiceWorkerGlobalScope;
@@ -27,16 +34,17 @@ self.addEventListener("install", (event) => {
         await caches.delete(cacheName);
         throw error;
       }
+      // Take over only after the new build's precache is complete.
+      await self.skipWaiting();
     })()
   );
-  // Same update behavior as before: a new worker takes over as soon as its cache is complete.
-  void self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const stale = staleCacheNames(await caches.keys(), cacheName);
+      // Keep the most recent previous precache so already-open tabs can still load their lazy chunks.
+      const stale = staleCacheNames(await caches.keys(), cacheName, { keepPrevious: 1 });
       await Promise.all(stale.map((name) => caches.delete(name)));
       await self.clients.claim();
     })()
@@ -45,19 +53,31 @@ self.addEventListener("activate", (event) => {
 
 async function fromPrecache(key: string) {
   const cache = await caches.open(cacheName);
-  return cache.match(key);
+  return (await cache.match(key)) ?? (await caches.match(key));
 }
 
 self.addEventListener("fetch", (event) => {
   const route = routeRequest(event.request, { origin: self.location.origin, base, precached });
-  if (route.kind === "bypass") return;
+  if (route.kind === "bypass") {
+    if (!isBuildAssetRequest(event.request, { origin: self.location.origin, base })) return;
+    const assetKey = new URL(event.request.url).pathname;
+    event.respondWith(caches.match(assetKey).then((cached) => cached ?? fetch(event.request)));
+    return;
+  }
 
   if (route.kind === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(async () => {
-        const cached = await fromPrecache(route.fallbackUrl);
-        return cached ?? new Response("Offline", { status: 503, statusText: "Offline" });
-      })
+      (async () => {
+        try {
+          const response = await fetch(event.request);
+          if (!shouldFallbackNavigationResponse(response)) return response;
+          const cached = await fromPrecache(route.fallbackUrl);
+          return cached ?? response;
+        } catch {
+          const cached = await fromPrecache(route.fallbackUrl);
+          return cached ?? new Response("Offline", { status: 503, statusText: "Offline" });
+        }
+      })()
     );
     return;
   }

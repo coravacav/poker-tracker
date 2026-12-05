@@ -140,16 +140,16 @@ export function useGuestSession({
       }
     );
     const heartbeat = () => {
-      if (transport.connectionState()) {
-        void transport
-          .heartbeat(
-            credentials.publicId,
-            credentials.guestSecret,
-            credentials.presenceSessionId
-          )
-          .catch(() => undefined);
-      }
+      if (!transport.connectionState() || document.visibilityState === "hidden") return;
+      void transport
+        .heartbeat(
+          credentials.publicId,
+          credentials.guestSecret,
+          credentials.presenceSessionId
+        )
+        .catch(() => undefined);
     };
+    heartbeat();
     const interval = window.setInterval(heartbeat, 30_000);
     const heartbeatWhenVisible = () => {
       if (document.visibilityState === "visible") heartbeat();
@@ -199,7 +199,8 @@ export function useGuestSession({
         credentials,
         room: normalizedRoom,
         connected: transport.connectionState(),
-        error: null
+        error: null,
+        notice: null
       });
     },
     [deploymentUrl, refreshRoomHistory, transport]
@@ -277,11 +278,11 @@ export function useGuestSession({
         guestSecret: current.credentials.guestSecret,
         playerId
       });
-      setSession((next) => (next.mode === "guest" ? { ...next, error: null } : next));
+      setSession((next) => (next.mode === "guest" ? { ...next, error: null, notice: null } : next));
       return true;
     } catch (error) {
       setSession((next) =>
-        next.mode === "guest" ? { ...next, error: roomErrorMessage(error) } : next
+        next.mode === "guest" ? { ...next, error: roomErrorMessage(error), notice: null } : next
       );
       return false;
     }
@@ -298,12 +299,12 @@ export function useGuestSession({
       });
       setSession((next) =>
         next.mode === "guest"
-          ? { ...next, error: "Request sent to the host for approval." }
+          ? { ...next, error: null, notice: "Request sent to the host for approval." }
           : next
       );
     } catch (error) {
       setSession((next) =>
-        next.mode === "guest" ? { ...next, error: roomErrorMessage(error) } : next
+        next.mode === "guest" ? { ...next, error: roomErrorMessage(error), notice: null } : next
       );
     }
   }, [transport]);
@@ -319,11 +320,11 @@ export function useGuestSession({
     if (current.mode !== "guest" || !current.room) return null;
     try {
       const value = await request(current.credentials);
-      setSession((next) => (next.mode === "guest" ? { ...next, error: null } : next));
+      setSession((next) => (next.mode === "guest" ? { ...next, error: null, notice: null } : next));
       return value;
     } catch (error) {
       setSession((next) =>
-        next.mode === "guest" ? { ...next, error: roomErrorMessage(error) } : next
+        next.mode === "guest" ? { ...next, error: roomErrorMessage(error), notice: null } : next
       );
       return null;
     }

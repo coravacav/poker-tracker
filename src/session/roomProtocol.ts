@@ -1,6 +1,6 @@
 import { withoutAgreementMetadata, withUsableAgreementMetadata } from "../domain/agreementMetadata";
 import type { GameState, Transaction } from "../domain/pokerTypes";
-import { isValidPersonId } from "../domain/people";
+import { cleanNotPersonIds, isValidPersonId } from "../domain/people";
 import { normalizeLegacyPlayerTransaction } from "../domain/playerTransactions";
 import { sanitizeSettlementPins } from "../domain/settlement";
 import { normalizeVenmoHandle } from "../domain/venmo";
@@ -15,6 +15,10 @@ export const MAX_ROOM_GUESTS = 50;
 export const MAX_ROOM_PLAYERS = 24;
 /** Guest records (including revoked ones) a single room may accumulate. */
 export const MAX_ROOM_GUEST_RECORDS = 200;
+/** Longest note (or void reason) a submitted room transaction may carry. */
+export const MAX_ROOM_NOTE_LENGTH = 500;
+/** Longest game or player name a room action may set. */
+export const MAX_ROOM_NAME_LENGTH = 200;
 
 const HOSTED_ACTION_TYPES = new Set<GameAction["type"]>([
   "set_game_name",
@@ -52,30 +56,29 @@ const HOSTED_ACTION_TYPES = new Set<GameAction["type"]>([
  * yet, when those changes were made by the server itself (for example an entry
  * two players agreed on). Each one targets ids or only adds, and is re-run
  * through the reducer and validation against the latest state. Anything that
- * reorders, removes, or depends on "the latest entry" is left out.
+ * reorders, removes, depends on "the latest entry", or changes what an amount
+ * or a seat means (currency, names, final cash-outs, settlement pins) is left out.
  */
 const REBASEABLE_HOSTED_ACTION_TYPES = new Set<GameAction["type"]>([
   "set_game_name",
   "set_default_buy_in",
-  "set_currency",
   "set_chip_denominations",
   "set_table_shape",
   "add_player",
-  "rename_player",
   "set_player_venmo_handle",
   "add_transaction",
   "add_transactions",
   "save_cash_out_draft",
   "clear_cash_out_draft",
   "start_cash_out_correction",
-  "record_cash_out",
   "replace_cash_out",
   "flip_transaction",
   "void_transaction",
-  "pin_settlement_payment",
-  "set_settlement_pin_status",
   "unpin_settlement_payment",
   "clear_settlement_pins"
+  // Left out on purpose: set_currency, rename_player, record_cash_out,
+  // pin_settlement_payment, and set_settlement_pin_status depend on balances or
+  // identities that a peer-confirmed agreement the host has not seen may change.
 ]);
 
 export function isRebaseableHostedAction(action: unknown): boolean {
@@ -116,19 +119,24 @@ export function normalizeGameState(state: GameState): GameState {
       ),
       createdAt: state.settings.createdAt
     },
-    players: state.players.map(({ id, name, seatIndex, isActive, personId, venmoHandle }) => {
-      const usableVenmoHandle = normalizeVenmoHandle(venmoHandle);
-      return {
-        id,
-        name,
-        seatIndex,
-        isActive,
-        // Host-device people links ride along so the host's copy keeps them.
-        ...(isValidPersonId(personId) ? { personId } : {}),
-        // Set by the host for settlement pay links; guests see it too.
-        ...(usableVenmoHandle ? { venmoHandle: usableVenmoHandle } : {})
-      };
-    }),
+    players: state.players.map(
+      ({ id, name, seatIndex, isActive, personId, notPersonIds, venmoHandle }) => {
+        const usableVenmoHandle = normalizeVenmoHandle(venmoHandle);
+        const usableNotPersonIds = cleanNotPersonIds(notPersonIds);
+        return {
+          id,
+          name,
+          seatIndex,
+          isActive,
+          // Host-device people links (and corrections to them) ride along so
+          // the host's copy keeps them; sanitizeGuestState strips both.
+          ...(isValidPersonId(personId) ? { personId } : {}),
+          ...(usableNotPersonIds ? { notPersonIds: usableNotPersonIds } : {}),
+          // Set by the host for settlement pay links; guests see it too.
+          ...(usableVenmoHandle ? { venmoHandle: usableVenmoHandle } : {})
+        };
+      }
+    ),
     transactions: state.transactions.map(
       ({
         id,
@@ -202,10 +210,27 @@ export function normalizeGameState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(normalized)) as GameState;
 }
 
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+/** Text fields validatePersistedState leaves alone but a shared room relies on. */
+function hasValidTransactionTextFields(transaction: Transaction): boolean {
+  return (
+    isOptionalString(transaction.note) &&
+    isOptionalString(transaction.voidedAt) &&
+    isOptionalString(transaction.voidReason) &&
+    (transaction.flippedFromTransactionId === undefined ||
+      (typeof transaction.flippedFromTransactionId === "string" &&
+        transaction.flippedFromTransactionId.length > 0))
+  );
+}
+
 export function roomStateError(state: unknown): string | null {
   if (
     !validatePersistedState(state) ||
-    (state.schemaVersion !== 6 && state.schemaVersion !== 7 && state.schemaVersion !== 8)
+    (state.schemaVersion !== 6 && state.schemaVersion !== 7 && state.schemaVersion !== 8) ||
+    !(state as GameState).transactions.every(hasValidTransactionTextFields)
   ) {
     return "Game state does not match the current schema.";
   }
@@ -238,11 +263,43 @@ function withServerTransactionMetadata(
 ): Transaction | null {
   if (!transaction || typeof transaction !== "object") return null;
   const submitted = transaction as Transaction;
+  if (
+    submitted.note !== undefined &&
+    (typeof submitted.note !== "string" || submitted.note.length > MAX_ROOM_NOTE_LENGTH)
+  ) {
+    return null;
+  }
+  // A new entry is never already voided or a flip; only the reducer sets those.
+  const {
+    voidedAt: _voidedAt,
+    voidReason: _voidReason,
+    flippedFromTransactionId: _flippedFromTransactionId,
+    ...fresh
+  } = options.trustAgreementMetadata ? submitted : withoutAgreementMetadata(submitted);
   return {
-    ...(options.trustAgreementMetadata ? submitted : withoutAgreementMetadata(submitted)),
+    ...fresh,
     id: createTransactionId(),
     createdAt: nowIso
   };
+}
+
+/**
+ * Names the action set or changed that are too long. Only changed values are
+ * checked, so a room created before the limit keeps working.
+ */
+function changedNameError(currentState: GameState, nextState: GameState): string | null {
+  if (
+    nextState.settings.gameName !== currentState.settings.gameName &&
+    nextState.settings.gameName.length > MAX_ROOM_NAME_LENGTH
+  ) {
+    return `Game names can be at most ${MAX_ROOM_NAME_LENGTH} characters.`;
+  }
+  const currentNames = new Map(currentState.players.map((player) => [player.id, player.name]));
+  const tooLong = nextState.players.some(
+    (player) =>
+      currentNames.get(player.id) !== player.name && player.name.length > MAX_ROOM_NAME_LENGTH
+  );
+  return tooLong ? `Player names can be at most ${MAX_ROOM_NAME_LENGTH} characters.` : null;
 }
 
 export function applyHostedAction(
@@ -316,7 +373,7 @@ export function applyHostedAction(
     if (JSON.stringify(nextState) === JSON.stringify(currentState)) {
       return { error: "The action did not apply to the current room state." };
     }
-    const validationError = roomStateError(nextState);
+    const validationError = changedNameError(currentState, nextState) ?? roomStateError(nextState);
     return validationError ? { error: validationError } : { state: nextState };
   } catch {
     return { error: "Action payload is invalid." };

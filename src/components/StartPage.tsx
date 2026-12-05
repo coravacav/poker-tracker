@@ -1,6 +1,6 @@
 import { Copy, Home, Play, Plus, Radio, RefreshCw, Spade, UserPlus, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { QrCode } from "./QrCode";
+import { useEffect, useRef, useState } from "react";
+import { ExpandableQrCode } from "./QrCode";
 import type { GameState } from "../domain/pokerTypes";
 import type { FriendProfile, FollowedFriend } from "../session/friendProfiles";
 import {
@@ -74,6 +74,8 @@ export function StartPage({
   const [profileName, setProfileName] = useState(friendProfile?.displayName ?? "");
   const [friendCode, setFriendCode] = useState(initialFriendCode ?? "");
   const [copied, setCopied] = useState(false);
+  const copiedResetRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(copiedResetRef.current), []);
 
   useEffect(() => setProfileName(friendProfile?.displayName ?? ""), [friendProfile?.displayName]);
   useEffect(() => {
@@ -87,7 +89,8 @@ export function StartPage({
     try {
       await navigator.clipboard.writeText(friendProfile.friendCode);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.clearTimeout(copiedResetRef.current);
+      copiedResetRef.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
     }
@@ -107,7 +110,7 @@ export function StartPage({
           </p>
 
           {savedGame ? (
-            <div className="start-game-summary" aria-label="Saved game summary">
+            <div className="start-game-summary" role="group" aria-label="Saved game summary">
               <div className="start-game-summary-heading">
                 <div><p className="eyebrow">Your saved game</p><h2>{gameName}</h2></div>
                 <Play size={22} aria-hidden="true" />
@@ -160,8 +163,16 @@ export function StartPage({
             ) : (
               <>
                 <div className="friend-profile-card">
-                  <QrCode aria-label="Personal friend code QR" value={friendCodeUrl(friendProfile.friendCode)}
-                    size={126} level="M" marginSize={1} />
+                  <ExpandableQrCode
+                    label="Personal friend code QR"
+                    title="Your friend code"
+                    subtitle={formatFriendCode(friendProfile.friendCode)}
+                    value={friendCodeUrl(friendProfile.friendCode)}
+                    size={126}
+                    level="M"
+                    marginSize={1}
+                    compact
+                  />
                   <div>
                     <p className="eyebrow">Your friend code</p>
                     <strong className="friend-code">{formatFriendCode(friendProfile.friendCode)}</strong>
@@ -197,7 +208,7 @@ export function StartPage({
                   </button>
                 </form>
 
-                <div className="friend-list" aria-label="Followed friends">
+                <div className="friend-list" role="group" aria-label="Followed friends">
                   {followedFriends.length === 0 ? (
                     <p className="muted">Scan a personal friend QR or enter a code to see hosted rooms here.</p>
                   ) : followedFriends.map((friend) => {

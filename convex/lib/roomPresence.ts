@@ -60,3 +60,14 @@ export async function removeWatcherPresenceBatch(ctx: MutationCtx, presenceKey: 
   await presence.removeRoom(ctx, presenceKey);
   return true;
 }
+
+/**
+ * Removes every guest presence row of a room (keyed by its public id), once
+ * its guest records are pruned. Guest rows are bounded by the room's guest
+ * records, so one call removes them all.
+ */
+export async function removeGuestPresence(ctx: MutationCtx, args: { publicId: string }) {
+  if (!/^[A-Za-z0-9_-]{16,160}$/.test(args.publicId)) return null;
+  await presence.removeRoom(ctx, args.publicId);
+  return null;
+}

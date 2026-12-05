@@ -10,14 +10,21 @@ import { mergeStoredPeople } from "../state/peopleStore";
 
 type ExportImportControlsProps = {
   dispatch: Dispatch<GameAction>;
+  hostingSharedRoom?: boolean;
   readOnly?: boolean;
   state: GameState;
 };
 
-export function ExportImportControls({ dispatch, readOnly = false, state }: ExportImportControlsProps) {
+export function ExportImportControls({
+  dispatch,
+  hostingSharedRoom = false,
+  readOnly = false,
+  state
+}: ExportImportControlsProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const localFileActionsDisabled = readOnly || busy || hostingSharedRoom;
 
   function exportGame() {
     downloadJson(`${state.settings.gameName || "poker-tracker"}.json`, state);
@@ -119,22 +126,39 @@ export function ExportImportControls({ dispatch, readOnly = false, state }: Expo
         <button
           className="text-button"
           type="button"
-          disabled={readOnly || busy}
+          disabled={localFileActionsDisabled}
           onClick={() => inputRef.current?.click()}
-          title="Import JSON or backup"
+          title={
+            hostingSharedRoom
+              ? "Stop sharing before importing a game or backup"
+              : "Import JSON or backup"
+          }
           aria-label="Import JSON or backup"
         >
           <Upload size={16} aria-hidden="true" />Import
         </button>
       </div>
-      <button className="text-button export-row-reset" type="button" disabled={readOnly || busy} onClick={() => void resetGame()}>
+      <button
+        className="text-button export-row-reset"
+        type="button"
+        disabled={localFileActionsDisabled}
+        title={
+          hostingSharedRoom
+            ? "Stop sharing before archiving and starting a new game"
+            : undefined
+        }
+        onClick={() => void resetGame()}
+      >
         <RotateCcw size={16} aria-hidden="true" />Archive and start new game
       </button>
+      {hostingSharedRoom ? (
+        <span className="inline-hint">Stop sharing before importing or starting a new game.</span>
+      ) : null}
       <input
         ref={inputRef}
         hidden
         type="file"
-        accept="application/json"
+        accept=".json,application/json"
         onChange={(event) => void importGame(event.currentTarget.files?.[0])}
       />
       {error ? <span className="inline-error" role="alert">{error}</span> : null}

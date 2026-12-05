@@ -566,7 +566,7 @@ export function separateAlias(
 ): PeopleDirectory {
   const key = nameKey(alias);
   const person = directory.people.find((candidate) => candidate.id === personId);
-  if (!person || !person.aliases.some((candidate) => nameKey(candidate) === key)) return directory;
+  if (!person?.aliases.some((candidate) => nameKey(candidate) === key)) return directory;
   return replacePeople(directory, [
     { ...person, aliases: person.aliases.filter((candidate) => nameKey(candidate) !== key), updatedAt: now }
   ]);

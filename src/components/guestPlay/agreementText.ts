@@ -1,4 +1,4 @@
-import type { AgreementResult, AgreementStatus, RoomAgreement } from "../../session/types";
+import type { AgreementResult, AgreementStatus, GuestAgreements, RoomAgreement } from "../../session/types";
 
 type Format = (cents: number) => string;
 
@@ -15,6 +15,11 @@ function who(playerId: string | null, name: string | null, viewerId: string | nu
 /** An open entry nobody answered in time; the server marks it expired shortly after. */
 export function isExpired(agreement: RoomAgreement, nowMs: number): boolean {
   return agreement.status === "open" && nowMs >= agreement.expiresAt;
+}
+
+/** Open entries waiting on this guest that haven't expired. */
+export function waitingOnMeCount(agreements: GuestAgreements | undefined, nowMs: number): number {
+  return agreements?.needsMe.filter((agreement) => !isExpired(agreement, nowMs)).length ?? 0;
 }
 
 /** "Jon gave you $20 in chips", "You bought $10 in chips from Dev", "Priya bought $50 in chips from the bank". */

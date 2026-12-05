@@ -15,9 +15,11 @@ import { MAX_ROOM_GUEST_RECORDS, MAX_ROOM_GUESTS } from "../../src/session/roomP
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { cancelGuestAgreements, cancelSeatAgreements } from "./agreementCleanup";
+import { requireHostControl } from "./hostControl";
 import { hashSecret, sameHash, validSecret } from "./capabilities";
-import { requireGuest, requireHost } from "./roomAccess";
+import { requireGuest } from "./roomAccess";
 import { fail } from "./roomErrors";
+import { presence } from "./roomPresence";
 
 const MAX_PLAYER_ID_LENGTH = 200;
 /** Seats a room remembers as "released by the host". */
@@ -107,11 +109,12 @@ export async function cancelClaimAgreements(ctx: MutationCtx, guest: Doc<"roomGu
  */
 async function releaseClaim(
   ctx: MutationCtx,
+  room: Pick<Doc<"rooms">, "publicId">,
   guest: Doc<"roomGuests">,
   extra: Partial<Doc<"roomGuests">>
 ) {
   if (guest.hostPhone === true) {
-    await revokeHostPhone(ctx, guest);
+    await revokeHostPhone(ctx, room, guest);
     return;
   }
   await ctx.db.patch(guest._id, { ...releasedClaim, ...extra });
@@ -121,7 +124,11 @@ async function releaseClaim(
 /** Requests one guest can have waiting; matches roomGuests' per-guest cap with room to spare. */
 const MAX_PENDING_REQUESTS_TO_CLOSE = 100;
 
-async function revokeHostPhone(ctx: MutationCtx, guest: Doc<"roomGuests">) {
+async function revokeHostPhone(
+  ctx: MutationCtx,
+  room: Pick<Doc<"rooms">, "publicId">,
+  guest: Doc<"roomGuests">
+) {
   const now = Date.now();
   await ctx.db.patch(guest._id, { ...releasedClaim, revokedAt: guest.revokedAt ?? now });
   const pending = await ctx.db
@@ -132,6 +139,8 @@ async function revokeHostPhone(ctx: MutationCtx, guest: Doc<"roomGuests">) {
     await ctx.db.patch(request._id, { status: "rejected", decidedAt: now });
   }
   await cancelGuestAgreements(ctx, guest._id, "revoked", { includeBounced: true });
+  // The unpaired phone shows as offline right away.
+  await presence.removeRoomUser(ctx, room.publicId, String(guest._id));
 }
 
 /** Good-standing guests with a claim (live or not) on a seat. */
@@ -179,10 +188,13 @@ export async function releaseChangedSeats(
       (next.personId ?? null) === (player.personId ?? null);
     if (unchanged) continue;
     for (const guest of await claimsOn(ctx, room, player.id)) {
-      await releaseClaim(ctx, guest, { seatLost: "changed" });
+      await releaseClaim(ctx, room, guest, { seatLost: "changed" });
+      // Bounced entries this phone sent from the seat were for the player as
+      // they were, so the host can no longer record them.
+      await cancelGuestAgreements(ctx, guest._id, "seat_lost", { includeBounced: true });
     }
-    // Entries aimed at this seat were meant for the player as they were.
-    await cancelSeatAgreements(ctx, room._id, player.id);
+    // Entries aimed at this seat (bounced ones too) were meant for the player as they were.
+    await cancelSeatAgreements(ctx, room._id, player.id, { includeBounced: true });
   }
   const hostPlayerId =
     room.hostPlayerId !== undefined && afterById.get(room.hostPlayerId)?.isActive ? room.hostPlayerId : undefined;
@@ -285,7 +297,7 @@ async function requireOpenSeat(
   for (const guest of await claimsOn(ctx, room, playerId)) {
     if (guest._id === guestId) continue;
     if (liveSeatOf(room, guest) === playerId) fail("SEAT_TAKEN", "Someone else just took that seat. Pick another.");
-    await releaseClaim(ctx, guest, { seatLost: "changed" });
+    await releaseClaim(ctx, room, guest, { seatLost: "changed" });
   }
   return player;
 }
@@ -364,15 +376,15 @@ async function requireRoomGuest(ctx: MutationCtx, room: Doc<"rooms">, guestId: I
  */
 export async function releaseRoomSeat(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; guestId: Id<"roomGuests">; playerId: string }
+  args: { publicId: string; hostSecret: string; controllerId?: string; guestId: Id<"roomGuests">; playerId: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   const guest = await requireRoomGuest(ctx, room, args.guestId);
   if (liveSeatOf(room, guest) !== args.playerId) {
     fail("INVALID_ARGUMENT", "That phone is no longer in that seat.");
   }
-  await releaseClaim(ctx, guest, { seatLost: "released" });
+  await releaseClaim(ctx, room, guest, { seatLost: "released" });
   // Unpairing the host's phone leaves the host's seat with the host.
   if (args.playerId === liveHostPlayerId(room)) return null;
   const released = hostReleasedSeats(room).filter((id) => id !== args.playerId);
@@ -385,9 +397,9 @@ export async function releaseRoomSeat(
 /** Host: puts a guest's phone on an open seat (moving it from any seat it held). */
 export async function assignRoomSeat(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; guestId: Id<"roomGuests">; playerId: string }
+  args: { publicId: string; hostSecret: string; controllerId?: string; guestId: Id<"roomGuests">; playerId: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   const guest = await requireRoomGuest(ctx, room, args.guestId);
   if (guest.hostPhone === true) fail("INVALID_ARGUMENT", "Your phone stays in your seat. Change your seat instead.");
@@ -398,9 +410,9 @@ export async function assignRoomSeat(
 /** Host: marks the host's own seat ("This is me"), or says they aren't playing with null. */
 export async function setRoomHostPlayer(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; playerId: string | null }
+  args: { publicId: string; hostSecret: string; controllerId?: string; playerId: string | null }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   const currentHostSeat = liveHostPlayerId(room);
   if (args.playerId !== null && args.playerId === currentHostSeat) return null;
@@ -408,7 +420,7 @@ export async function setRoomHostPlayer(
   // the host's seat (or leaving it) unpairs it, and an unused link is void.
   if (room.hostPlayerId !== undefined) {
     for (const guest of await claimsOn(ctx, room, room.hostPlayerId)) {
-      if (guest.hostPhone === true) await releaseClaim(ctx, guest, { seatLost: "changed" });
+      if (guest.hostPhone === true) await releaseClaim(ctx, room, guest, { seatLost: "changed" });
     }
   }
   if (args.playerId !== null) {
@@ -418,7 +430,7 @@ export async function setRoomHostPlayer(
       if (liveSeatOf(room, guest) === args.playerId) {
         fail("SEAT_TAKEN", `${seatDisplayName(player)}'s phone holds that seat. Release it first.`);
       }
-      await releaseClaim(ctx, guest, { seatLost: "changed" });
+      await releaseClaim(ctx, room, guest, { seatLost: "changed" });
     }
   }
   const released = hostReleasedSeats(room);
@@ -445,9 +457,9 @@ export const HOST_PHONE_LINK_TTL_MS = 10 * 60 * 1000;
  */
 export async function createHostPhoneLink(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string; linkSecret: string }
+  args: { publicId: string; hostSecret: string; controllerId?: string; linkSecret: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
   if (liveHostPlayerId(room) === null) fail("INVALID_ARGUMENT", "Pick which seat is yours first.");
   if (!validSecret(args.linkSecret) || args.linkSecret === args.hostSecret) {
@@ -456,10 +468,19 @@ export async function createHostPhoneLink(
   const hostPhoneLinkHash = await hashSecret(args.linkSecret);
   if (
     sameHash(room.inviteSecretHash, hostPhoneLinkHash) ||
-    (room.spectatorSecretHash !== undefined && sameHash(room.spectatorSecretHash, hostPhoneLinkHash))
+    (room.spectatorSecretHash !== undefined && sameHash(room.spectatorSecretHash, hostPhoneLinkHash)) ||
+    (room.hostDeviceLinkHash !== undefined && sameHash(room.hostDeviceLinkHash, hostPhoneLinkHash))
   ) {
     fail("INVALID_ARGUMENT", "Phone link capability is invalid.");
   }
+  // Nor may it match a guest's own capability.
+  const guestWithSameSecret = await ctx.db
+    .query("roomGuests")
+    .withIndex("by_room_id_and_guest_secret_hash", (index) =>
+      index.eq("roomId", room._id).eq("guestSecretHash", hostPhoneLinkHash)
+    )
+    .first();
+  if (guestWithSameSecret) fail("INVALID_ARGUMENT", "Phone link capability is invalid.");
   const expiresAt = Date.now() + HOST_PHONE_LINK_TTL_MS;
   await ctx.db.patch(room._id, { hostPhoneLinkHash, hostPhoneLinkExpiresAt: expiresAt });
   return { expiresAt };
@@ -468,9 +489,9 @@ export async function createHostPhoneLink(
 /** Host: voids an unused phone link (the host closed it). */
 export async function cancelHostPhoneLink(
   ctx: MutationCtx,
-  args: { publicId: string; hostSecret: string }
+  args: { publicId: string; hostSecret: string; controllerId?: string }
 ) {
-  const room = await requireHost(ctx, args.publicId, args.hostSecret);
+  const room = await requireHostControl(ctx, args);
   if (room.hostPhoneLinkHash !== undefined) {
     await ctx.db.patch(room._id, { hostPhoneLinkHash: undefined, hostPhoneLinkExpiresAt: undefined });
   }
@@ -490,7 +511,7 @@ export async function claimHostSeatForPhone(
   const player = hostSeat === null ? null : activeSeatPlayer(room, hostSeat);
   if (hostSeat === null || !player) fail("INVALID_ARGUMENT", "The host isn't in a seat any more.");
   for (const other of await claimsOn(ctx, room, hostSeat)) {
-    if (other._id !== guest._id) await releaseClaim(ctx, other, { seatLost: "changed" });
+    if (other._id !== guest._id) await releaseClaim(ctx, room, other, { seatLost: "changed" });
   }
   // Whatever seat this phone held before, what it stood behind no longer stands.
   if (guest.playerId !== undefined && liveSeatOf(room, guest) !== hostSeat) await cancelClaimAgreements(ctx, guest);

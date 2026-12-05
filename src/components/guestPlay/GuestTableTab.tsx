@@ -51,15 +51,17 @@ function YouCard({
   const format = (cents: number) => formatCurrency(cents, { trimWholeCents: true });
   const moves = useMemo(() => playerChipMoves(me.id, state.transactions), [me.id, state.transactions]);
   const name = (playerId: string | undefined) => (playerId ? playerNameById(state.players, playerId) : "another player");
-  const lines = moves.map((move) =>
-    move.kind === "bank"
+  const lines = moves.map((move) => ({
+    // playerChipMoves sums one entry per kind and other player, so this is unique where the text may not be.
+    key: `${move.kind}:${move.otherPlayerId ?? ""}`,
+    text: move.kind === "bank"
       ? `${format(move.amountCents)} from the bank`
       : move.kind === "covered"
         ? `${format(move.amountCents)} from the bank, paid by ${name(move.otherPlayerId)}`
         : move.kind === "got"
           ? `Bought ${format(move.amountCents)} from ${name(move.otherPlayerId)}`
           : `Gave ${format(move.amountCents)} to ${name(move.otherPlayerId)}`
-  );
+  }));
   // Before the final count the net leaves out the chips you hold, so it is what
   // you're in for; once counted it is your result.
   const standing = cashedOut
@@ -81,7 +83,7 @@ function YouCard({
       </div>
       {lines.length > 0 ? (
         <ul className="guest-you-balances" aria-label="Your chips">
-          {lines.map((line) => <li key={line}>{line}</li>)}
+          {lines.map((line) => <li key={line.key}>{line.text}</li>)}
         </ul>
       ) : (
         <p className="muted">No chips in or out yet.</p>

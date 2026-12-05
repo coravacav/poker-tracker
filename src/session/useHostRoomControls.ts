@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
-import { createCapability, createHostPhoneUrl, createInviteUrl } from "./capabilities";
+import { createCapability, createHostDeviceUrl, createHostPhoneUrl, createInviteUrl } from "./capabilities";
 import { roomErrorMessage } from "./convexRoomTransport";
 import { getHostControllerId, loadHostRecovery, saveHostRecovery } from "./sessionPersistence";
 import type { HostState, SessionState } from "./sessionState";
@@ -79,7 +79,8 @@ export function useHostRoomControls(
     const current = sessionRef.current;
     if (current.mode !== "hosting" || !current.recovery) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => transport.setJoiningOpen({ publicId, hostSecret, open }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => transport.setJoiningOpen({ publicId, hostSecret, controllerId, open }));
   }, [runHostAction, transport]);
 
   const setFriendVisibility = useCallback(async (visible: boolean) => {
@@ -87,17 +88,19 @@ export function useHostRoomControls(
     const setVisibility = transport.setFriendVisibility;
     if (current.mode !== "hosting" || !current.recovery || !setVisibility) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => setVisibility({ publicId, hostSecret, visible }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => setVisibility({ publicId, hostSecret, controllerId, visible }));
   }, [runHostAction, transport]);
 
   const rotateInvite = useCallback(async () => {
     const current = sessionRef.current;
     if (current.mode !== "hosting" || !current.recovery) return;
     const { publicId, hostSecret } = current.recovery;
+    const controllerId = getHostControllerId(() => createCapability(18));
     const inviteSecret = createCapability();
     const invite = { inviteSecret, inviteUrl: createInviteUrl(publicId, inviteSecret) };
     const rotated = await runHostAction(publicId, () =>
-      transport.rotateInvite({ publicId, hostSecret, inviteSecret })
+      transport.rotateInvite({ publicId, hostSecret, controllerId, inviteSecret })
     );
     if (!rotated) return;
     const stored = loadHostRecovery();
@@ -111,9 +114,10 @@ export function useHostRoomControls(
     const rotate = transport.rotateSpectatorLink;
     if (current.mode !== "hosting" || !current.recovery || !rotate) return;
     const { publicId, hostSecret } = current.recovery;
+    const controllerId = getHostControllerId(() => createCapability(18));
     const spectatorSecret = on ? createCapability() : null;
     const updated = await runHostAction(publicId, () =>
-      rotate({ publicId, hostSecret, spectatorSecret })
+      rotate({ publicId, hostSecret, controllerId, spectatorSecret })
     );
     if (!updated) return;
     const withSecret = (recovery: HostRecovery): HostRecovery => {
@@ -129,7 +133,8 @@ export function useHostRoomControls(
     const current = sessionRef.current;
     if (current.mode !== "hosting" || !current.recovery) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => transport.revokeGuest({ publicId, hostSecret, guestId }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => transport.revokeGuest({ publicId, hostSecret, controllerId, guestId }));
   }, [runHostAction, transport]);
 
   const releaseSeat = useCallback(async (guestId: Id<"roomGuests">, playerId: string) => {
@@ -137,7 +142,8 @@ export function useHostRoomControls(
     const release = transport.releaseSeat;
     if (current.mode !== "hosting" || !current.recovery || !release) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => release({ publicId, hostSecret, guestId, playerId }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => release({ publicId, hostSecret, controllerId, guestId, playerId }));
   }, [runHostAction, transport]);
 
   const assignSeat = useCallback(async (guestId: Id<"roomGuests">, playerId: string) => {
@@ -145,7 +151,8 @@ export function useHostRoomControls(
     const assign = transport.assignSeat;
     if (current.mode !== "hosting" || !current.recovery || !assign) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => assign({ publicId, hostSecret, guestId, playerId }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => assign({ publicId, hostSecret, controllerId, guestId, playerId }));
   }, [runHostAction, transport]);
 
   /** Marks the host's own seat ("This is me"), or clears it with null. */
@@ -154,7 +161,8 @@ export function useHostRoomControls(
     const setSeat = transport.setHostPlayer;
     if (current.mode !== "hosting" || !current.recovery || !setSeat) return;
     const { publicId, hostSecret } = current.recovery;
-    await runHostAction(publicId, () => setSeat({ publicId, hostSecret, playerId }));
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => setSeat({ publicId, hostSecret, controllerId, playerId }));
   }, [runHostAction, transport]);
 
   /**
@@ -167,10 +175,11 @@ export function useHostRoomControls(
     const create = transport.createHostPhoneLink;
     if (current.mode !== "hosting" || !current.recovery || !create) return null;
     const { publicId, hostSecret } = current.recovery;
+    const controllerId = getHostControllerId(() => createCapability(18));
     const linkSecret = createCapability();
     let link: { url: string; expiresAt: number } | null = null;
     await runHostAction(publicId, async () => {
-      const { expiresAt } = await create({ publicId, hostSecret, linkSecret });
+      const { expiresAt } = await create({ publicId, hostSecret, controllerId, linkSecret });
       link = { url: createHostPhoneUrl(publicId, linkSecret), expiresAt };
     });
     return link;
@@ -182,7 +191,41 @@ export function useHostRoomControls(
     const cancel = transport.cancelHostPhoneLink;
     if (current.mode !== "hosting" || !current.recovery || !cancel) return;
     const { publicId, hostSecret } = current.recovery;
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => cancel({ publicId, hostSecret, controllerId }));
+  }, [runHostAction, transport]);
+
+  /** Makes a one-time link to pair another device (e.g. phone) as a full dual-host controller. */
+  const createHostDeviceLink = useCallback(async (): Promise<{ url: string; expiresAt: number } | null> => {
+    const current = sessionRef.current;
+    const create = transport.createHostDeviceLink;
+    if (current.mode !== "hosting" || !current.recovery || !create) return null;
+    const { publicId, hostSecret } = current.recovery;
+    const linkSecret = createCapability();
+    let link: { url: string; expiresAt: number } | null = null;
+    await runHostAction(publicId, async () => {
+      const { expiresAt } = await create({ publicId, hostSecret, linkSecret });
+      link = { url: createHostDeviceUrl(publicId, linkSecret), expiresAt };
+    });
+    return link;
+  }, [runHostAction, transport]);
+
+  /** Voids an unused host-device pairing link. */
+  const cancelHostDeviceLink = useCallback(async () => {
+    const current = sessionRef.current;
+    const cancel = transport.cancelHostDeviceLink;
+    if (current.mode !== "hosting" || !current.recovery || !cancel) return;
+    const { publicId, hostSecret } = current.recovery;
     await runHostAction(publicId, () => cancel({ publicId, hostSecret }));
+  }, [runHostAction, transport]);
+
+  /** Removes a paired host device so it can no longer control the room. */
+  const revokeHostDevice = useCallback(async (hostDeviceId: Id<"roomHostDevices">) => {
+    const current = sessionRef.current;
+    const revoke = transport.revokeHostDevice;
+    if (current.mode !== "hosting" || !current.recovery || !revoke) return;
+    const { publicId, hostSecret } = current.recovery;
+    await runHostAction(publicId, () => revoke({ publicId, hostSecret, hostDeviceId }));
   }, [runHostAction, transport]);
 
   /** Turns "Players confirm each other" on or off (off cancels open proposals). */
@@ -246,6 +289,9 @@ export function useHostRoomControls(
     setHostPlayer,
     createHostPhoneLink,
     cancelHostPhoneLink,
+    createHostDeviceLink,
+    cancelHostDeviceLink,
+    revokeHostDevice,
     decideGuestTransaction,
     setJoiningOpen,
     setFriendVisibility,

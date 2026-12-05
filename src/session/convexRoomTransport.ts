@@ -127,28 +127,50 @@ export const convexRoomTransport: RoomTransport = {
     return await convex.mutation(api.rooms.joinHostPhone, args);
   },
   async createHostPhoneLink(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    return await convex.mutation(api.rooms.createHostPhoneLink, args);
+    return await convex.mutation(api.rooms.createHostPhoneLink, request);
   },
   async cancelHostPhoneLink(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.cancelHostPhoneLink, args);
+    await convex.mutation(api.rooms.cancelHostPhoneLink, request);
+  },
+  async createHostDeviceLink(args) {
+    const { client: convex, api } = await loadClient();
+    return await convex.mutation(api.rooms.createHostDeviceLink, args);
+  },
+  async cancelHostDeviceLink(args) {
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.cancelHostDeviceLink, args);
+  },
+  async joinHostDevice(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    return await convex.mutation(api.rooms.joinHostDevice, request);
+  },
+  async revokeHostDevice(args) {
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.revokeHostDevice, args);
   },
   async claimSeat(args) {
     const { client: convex, api } = await loadClient();
     await convex.mutation(api.rooms.claimSeat, args);
   },
   async releaseSeat(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.releaseSeat, args);
+    await convex.mutation(api.rooms.releaseSeat, request);
   },
   async assignSeat(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.assignSeat, args);
+    await convex.mutation(api.rooms.assignSeat, request);
   },
   async setHostPlayer(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.setHostPlayer, args);
+    await convex.mutation(api.rooms.setHostPlayer, request);
   },
   async joinFriendRoom(args) {
     const { client: convex, api } = await loadClient();
@@ -204,8 +226,9 @@ export const convexRoomTransport: RoomTransport = {
     await convex.mutation(api.rooms.spectatorHeartbeat, args);
   },
   async rotateSpectatorLink(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.rotateSpectatorLink, args);
+    await convex.mutation(api.rooms.rotateSpectatorLink, request);
   },
   async proposeAgreement(args) {
     const request = clean(args);
@@ -257,8 +280,9 @@ export const convexRoomTransport: RoomTransport = {
     await convex.mutation(api.rooms.setJoiningOpen, request);
   },
   async setFriendVisibility(args) {
+    const request = clean(args);
     const { client: convex, api } = await loadClient();
-    await convex.mutation(api.rooms.setFriendVisibility, args);
+    await convex.mutation(api.rooms.setFriendVisibility, request);
   },
   async rotateInvite(args) {
     const request = clean(args);

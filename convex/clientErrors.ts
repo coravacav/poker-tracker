@@ -4,7 +4,8 @@
 // `npx convex run clientErrors:recent`. Reports are normalized again here
 // (src/diagnostics/errorReport.ts keeps only allowlisted parts, never game
 // data), a global token bucket bounds how fast they are accepted, a row cap
-// bounds how much they can store, and rows unseen for 30 days are deleted daily.
+// bounds how much they can store (a new error at the cap replaces the one
+// seen longest ago), and rows unseen for 30 days are deleted daily.
 import { HOUR, RateLimiter } from "@convex-dev/rate-limiter";
 import { v } from "convex/values";
 import {
@@ -14,6 +15,12 @@ import {
 } from "../src/diagnostics/errorReport";
 import { components, internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
+import schema from "./schema";
+
+const clientErrorDocValidator = schema.tables.clientErrors.validator.extend({
+  _id: v.id("clientErrors"),
+  _creationTime: v.number()
+});
 
 const errorReportLimiter = new RateLimiter(components.rateLimiter, {
   // A broken release can make every open tab report at once; 30 back-to-back
@@ -50,7 +57,7 @@ export const report = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Reporting never fails the caller: over the limit or the cap, the report is dropped.
+    // Reporting never fails the caller: over the limit, the report is dropped.
     const limit = await errorReportLimiter.limit(ctx, "clientErrorReport");
     if (!limit.ok) return null;
     const report: ErrorReport = normalizeErrorReport(args);
@@ -71,7 +78,15 @@ export const report = mutation({
     }
     const counter = await rowsCounter(ctx);
     const rows = counter?.value ?? 0;
-    if (rows >= MAX_CLIENT_ERROR_ROWS) return null;
+    if (rows >= MAX_CLIENT_ERROR_ROWS) {
+      // At the cap, the error seen longest ago makes room, so a new error is
+      // never shut out until the old ones age out. The row count is unchanged.
+      const oldest = await ctx.db.query("clientErrors").withIndex("by_last_seen_at").order("asc").first();
+      if (!oldest) return null;
+      await ctx.db.delete("clientErrors", oldest._id);
+      await ctx.db.insert("clientErrors", { fingerprint, ...report, count: 1, firstSeenAt: now, lastSeenAt: now });
+      return null;
+    }
     if (counter) {
       await ctx.db.patch("roomCounters", counter._id, { value: rows + 1 });
     } else {
@@ -106,6 +121,7 @@ export const prune = internalMutation({
 /** The most recently seen errors, newest first: `npx convex run clientErrors:recent`. */
 export const recent = internalQuery({
   args: { limit: v.optional(v.number()) },
+  returns: v.array(clientErrorDocValidator),
   handler: async (ctx, args) => {
     const limit = Math.min(Math.max(1, Math.floor(args.limit ?? 20)), 100);
     return await ctx.db.query("clientErrors").withIndex("by_last_seen_at").order("desc").take(limit);

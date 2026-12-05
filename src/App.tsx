@@ -13,6 +13,7 @@ import {
   LocalShareButton
 } from "./components/SharingControls";
 import { loadArchivedGames } from "./state/gameArchive";
+import { createInviteUrl, createWatchUrl } from "./session/capabilities";
 import { preloadConvexClient } from "./session/convexRoomTransport";
 import { hasSavedLocalGame } from "./session/localEntry";
 import { useGameSession } from "./session/useGameSession";
@@ -50,7 +51,10 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
   );
 
   // Every screen below except Home leads to (or is) a game, where Play is needed soon.
-  if (!(session.mode === "local" && gameSession.localEntry)) void preloadPlayMode().catch(() => undefined);
+  const showingHome = session.mode === "local" && gameSession.localEntry !== null;
+  useEffect(() => {
+    if (!showingHome) void preloadPlayMode().catch(() => undefined);
+  }, [showingHome]);
 
   if (session.mode === "joining") {
     return (
@@ -82,6 +86,21 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
     );
   }
 
+  if (session.mode === "pairing_host") {
+    return (
+      <GuestJoinScreen
+        error={session.error}
+        hasLocalGame={hasSavedLocalGame()}
+        joining={false}
+        onCancel={gameSession.dismissInvite}
+        onJoin={() => undefined}
+        status={session.error ? "invalid" : "loading"}
+        loadingTitle="Connecting as host…"
+        invalidTitle="Host link unavailable"
+      />
+    );
+  }
+
   if (session.mode === "spectating") {
     return (
       <LazyBoundary fallback={<p className="muted" role="status">Opening the game…</p>}>
@@ -89,6 +108,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
           room={session.room}
           connected={session.connected}
           error={session.error}
+          watchUrl={createWatchUrl(session.route.publicId, session.route.spectatorSecret)}
           onLeave={gameSession.leaveSpectating}
         />
       </LazyBoundary>
@@ -146,6 +166,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
 
   let sessionControls: ReactNode;
   let sessionNotice: string | null = null;
+  let sessionStatus: string | null = null;
   let guestSeat: GuestSeatControls | undefined;
   let peerGuest: PeerGuestControls | undefined;
   if (session.mode === "local") {
@@ -180,11 +201,21 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
         onDismiss: gameSession.dismissAgreement
       };
     }
+    const guestInviteUrl =
+      session.room?.status === "active" && session.room.inviteSecret
+        ? createInviteUrl(session.credentials.publicId, session.room.inviteSecret)
+        : null;
+    const guestWatchUrl = session.room?.spectatorSecret
+      ? createWatchUrl(session.credentials.publicId, session.room.spectatorSecret)
+      : null;
     sessionControls = (
       <GuestSessionControls
         connected={session.connected}
         displayName={session.credentials.displayName}
         seatName={seatName}
+        roomName={session.room?.name}
+        inviteUrl={guestInviteUrl}
+        watchUrl={guestWatchUrl}
         ended={session.room?.status !== "active"}
         hostProfile={session.room?.hostProfile}
         followingHost={Boolean(session.room?.hostProfile && gameSession.followedFriends.some(
@@ -202,6 +233,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       />
     );
     sessionNotice = session.room?.status === "ended" ? "The host ended this shared session." : session.error;
+    sessionStatus = session.room?.status === "ended" ? null : session.notice ?? null;
   } else if (session.recovery) {
     sessionControls = (
       <HostSharingControls
@@ -209,6 +241,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
         error={session.error}
         onClaimHost={() => void gameSession.claimHost()}
         onEnd={() => void gameSession.endSharing()}
+        onLeaveHostDevice={() => void gameSession.leaveHostDevice()}
         onRetryRecovery={gameSession.retryRecovery}
         onRetryRoom={gameSession.retryUnavailableRoom}
         onContinueLocally={gameSession.continueLocally}
@@ -226,6 +259,9 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
         onSetHostPlayer={(playerId) => void gameSession.setHostPlayer(playerId)}
         onCreatePhoneLink={gameSession.createHostPhoneLink}
         onCancelPhoneLink={() => void gameSession.cancelHostPhoneLink()}
+        onCreateHostDeviceLink={gameSession.createHostDeviceLink}
+        onCancelHostDeviceLink={() => void gameSession.cancelHostDeviceLink()}
+        onRevokeHostDevice={(hostDeviceId) => void gameSession.revokeHostDevice(hostDeviceId)}
         onSetPeerConfirm={(on) => void gameSession.setPeerConfirm(on)}
         onHostAnswerAgreement={gameSession.hostAnswerAgreement}
         onResolveBouncedAgreement={gameSession.resolveBouncedAgreement}
@@ -248,10 +284,19 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       ? session.room?.activity
       : undefined;
 
+  const hostingSharedRoom =
+    session.mode === "creating_room" ||
+    session.mode === "hosting" ||
+    session.mode === "ending" ||
+    session.mode === "recovery_required" ||
+    session.mode === "room_unavailable";
+
   return (
     <GameApp
       dispatch={gameSession.dispatch}
       forcedReadOnly={gameSession.forcedReadOnly}
+      hostingSharedRoom={hostingSharedRoom}
+      syncPending={gameSession.hostPending}
       guest={gameSession.isGuest}
       guestSeat={guestSeat}
       peerGuest={peerGuest}
@@ -269,6 +314,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       title={session.mode === "local" ? undefined : gameSession.state.settings.gameName.trim() || undefined}
       sessionControls={sessionControls}
       sessionNotice={sessionNotice}
+      sessionStatus={sessionStatus}
       sharedActivity={sharedActivity}
       onMarkNotificationsRead={gameSession.markNotificationsRead}
       onSubmitGuestTransaction={(transaction) =>

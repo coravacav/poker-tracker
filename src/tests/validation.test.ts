@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { validateTransaction } from "../domain/validation";
+import { validatePersistedState, validateTransaction } from "../domain/validation";
+import { createDefaultGameState } from "../state/seedGame";
 import type { Player, Transaction } from "../domain/pokerTypes";
 
 const players: Player[] = [{ id: "p1", name: "Alex", seatIndex: 0, isActive: true }];
@@ -179,5 +180,58 @@ describe("coverage validation", () => {
         players
       )
     ).toMatch(/cannot owe themselves/);
+  });
+});
+
+describe("persisted state validation", () => {
+  it("rejects null or non-object players and transactions without throwing", () => {
+    const state = createDefaultGameState();
+    expect(() => validatePersistedState({ ...state, players: [null] })).not.toThrow();
+    expect(validatePersistedState({ ...state, players: [null] })).toBe(false);
+    expect(validatePersistedState({ ...state, players: [...state.players, 7] })).toBe(false);
+    expect(() => validatePersistedState({ ...state, transactions: [null] })).not.toThrow();
+    expect(validatePersistedState({ ...state, transactions: [null] })).toBe(false);
+    expect(validatePersistedState({ ...state, transactions: ["entry"] })).toBe(false);
+  });
+
+  it("requires a whole, non-negative default buy-in", () => {
+    const state = createDefaultGameState();
+    expect(validatePersistedState(state)).toBe(true);
+    for (const defaultBuyInCents of [-1, 10.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
+      expect(
+        validatePersistedState({ ...state, settings: { ...state.settings, defaultBuyInCents } })
+      ).toBe(false);
+    }
+    expect(
+      validatePersistedState({ ...state, settings: { ...state.settings, defaultBuyInCents: 0 } })
+    ).toBe(true);
+  });
+
+  it("requires whole, non-negative seat indexes", () => {
+    const state = createDefaultGameState();
+    for (const seatIndex of [-1, 1.5, Number.NaN]) {
+      expect(
+        validatePersistedState({
+          ...state,
+          players: state.players.map((player, index) => (index === 0 ? { ...player, seatIndex } : player))
+        })
+      ).toBe(false);
+    }
+  });
+
+  it("rejects duplicate player and transaction ids", () => {
+    const state = createDefaultGameState();
+    const [first] = state.players;
+    expect(validatePersistedState({ ...state, players: [...state.players, { ...first }] })).toBe(false);
+
+    const buyIn: Transaction = {
+      id: "buy-in",
+      type: "bank_buy_in",
+      createdAt: "2026-05-10T00:00:00.000Z",
+      amountCents: 2000,
+      toPlayerId: first.id
+    };
+    expect(validatePersistedState({ ...state, transactions: [buyIn] })).toBe(true);
+    expect(validatePersistedState({ ...state, transactions: [buyIn, { ...buyIn }] })).toBe(false);
   });
 });

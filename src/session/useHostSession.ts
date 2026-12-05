@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { GameState } from "../domain/pokerTypes";
+import { archiveGame } from "../state/gameArchive";
 import type { GameAction } from "../state/gameReducer";
 import { trySaveGameState } from "../state/persistence";
 import { createCapability, createInviteUrl } from "./capabilities";
 import { roomErrorCode, roomErrorMessage, SHARING_UNAVAILABLE_MESSAGE } from "./convexRoomTransport";
 import type { FriendProfile } from "./friendProfiles";
+import { hasSavedLocalGame } from "./localEntry";
 import {
+  clearGuestSession,
   clearHostRecovery,
   getHostControllerId,
   loadHostRecovery,
@@ -27,6 +30,16 @@ const HOST_MODES: ReadonlySet<SessionState["mode"]> = new Set([
   "ending",
   "recovery_required"
 ]);
+
+/** Friendly short label for a newly paired host device. */
+function defaultHostDeviceLabel(): string {
+  if (typeof navigator === "undefined" || typeof window === "undefined") return "Paired host";
+  const ua = navigator.userAgent ?? "";
+  if (/iPhone|Android.*Mobile|Mobile/i.test(ua)) return "Phone";
+  if (/iPad|Tablet/i.test(ua)) return "Tablet";
+  if (window.matchMedia?.("(pointer: coarse)").matches && window.innerWidth <= 820) return "Phone";
+  return "Host device";
+}
 
 /** True when `session` is an active, ending, or recovering host session for `publicId`. */
 function isHostSessionFor(session: SessionState, publicId: string): session is HostState & {
@@ -65,6 +78,94 @@ export function useHostSession({
 }: HostSessionOptions) {
   const lastAcceptedHostStateRef = useRef(localStateRef.current);
   const mutationPending = useRef(false);
+  // One-time host-device links can only be redeemed once, so a remount must not send it twice.
+  const pairedHostLinks = useRef(new Set<string>());
+
+  const pairingHostRoute = session.mode === "pairing_host" ? session.route : null;
+  useEffect(() => {
+    if (!pairingHostRoute || pairedHostLinks.current.has(pairingHostRoute.linkSecret)) return;
+    const join = transport.joinHostDevice;
+    if (!transport.configured || !join) {
+      setSession((current) =>
+        current.mode === "pairing_host" ? { ...current, error: SHARING_UNAVAILABLE_MESSAGE } : current
+      );
+      return;
+    }
+    pairedHostLinks.current.add(pairingHostRoute.linkSecret);
+    const { publicId, linkSecret } = pairingHostRoute;
+    const hostSecret = createCapability();
+    const controllerId = getHostControllerId(() => createCapability(18));
+    void join({
+      publicId,
+      linkSecret,
+      hostSecret,
+      controllerId,
+      label: defaultHostDeviceLabel()
+    })
+      .then(async (joined) => {
+        const normalizedState = normalizeRoomState(joined.state);
+        if (!normalizedState) {
+          throw new Error("The room returned an invalid game snapshot.");
+        }
+        // Preserve any different local game on this device in Player History before switching to the room's game.
+        const currentLocal = localStateRef.current;
+        if (hasSavedLocalGame() && currentLocal.localGameId !== joined.localGameId) {
+          await archiveGame(currentLocal).catch(() => undefined);
+        }
+        const inviteUrl = joined.inviteSecret ? createInviteUrl(publicId, joined.inviteSecret) : undefined;
+        const recovery: HostRecovery = {
+          schemaVersion: 1,
+          publicId,
+          localGameId: joined.localGameId,
+          hostSecret,
+          ...(joined.inviteSecret && inviteUrl ? { inviteSecret: joined.inviteSecret, inviteUrl } : {}),
+          ...(joined.spectatorSecret ? { spectatorSecret: joined.spectatorSecret } : {}),
+          roomName: joined.name,
+          lastKnownVersion: joined.version,
+          hostDeviceId: joined.hostDeviceId,
+          ...(deploymentUrl ? { deploymentUrl } : {})
+        };
+        if (!saveHostRecovery(recovery)) {
+          throw new Error("The host recovery capability could not be saved locally.");
+        }
+        clearGuestSession();
+        saveRoomHistoryCredential({
+          schemaVersion: 1,
+          publicId: recovery.publicId,
+          role: "host",
+          secret: recovery.hostSecret,
+          roomName: recovery.roomName,
+          joinedAt: Date.now(),
+          ...(deploymentUrl ? { deploymentUrl } : {})
+        });
+        lastAcceptedHostStateRef.current = normalizedState;
+        localDispatch({ type: "replace_state_from_import", state: normalizedState });
+        trySaveGameState(normalizedState);
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+        void refreshRoomHistory();
+        setSession({
+          mode: "hosting",
+          recovery,
+          room: {
+            ...joined,
+            state: normalizedState,
+            guestCount: 0,
+            guestRequests: [],
+            controllerStatus: "active",
+            currentHostDeviceId: joined.hostDeviceId
+          },
+          connected: transport.connectionState(),
+          roomReady: true,
+          pending: false,
+          error: null
+        });
+      })
+      .catch((error: unknown) => {
+        setSession((current) =>
+          current.mode === "pairing_host" ? { ...current, error: roomErrorMessage(error) } : current
+        );
+      });
+  }, [pairingHostRoute?.publicId, pairingHostRoute?.linkSecret, deploymentUrl, localDispatch, refreshRoomHistory, transport]);
 
   const finishHostSession = useCallback(
     (room: HostRoomProjection, recovery: HostRecovery) => {
@@ -132,18 +233,29 @@ export function useHostSession({
         lastAcceptedHostStateRef.current = normalizedState;
         localDispatch({ type: "replace_state_from_import", state: normalizedState });
         const persisted = trySaveGameState(normalizedState);
-        setSession((current) =>
-          current.mode === "hosting" || current.mode === "ending" || current.mode === "recovery_required"
-            ? {
-                ...current,
-                mode: "hosting",
-                recovery: withRoomMetadata(current.recovery ?? recovery, normalizedRoom, deploymentUrl),
-                room: normalizedRoom,
-                roomReady: true,
-                error: persisted ? null : "Accepted room state could not be cached locally."
-              }
-            : current
-        );
+        setSession((current) => {
+          if (
+            current.mode !== "hosting" &&
+            current.mode !== "ending" &&
+            current.mode !== "recovery_required"
+          ) {
+            return current;
+          }
+          const preserveModeAndError =
+            current.mode === "ending" || current.mode === "recovery_required";
+          return {
+            ...current,
+            mode: preserveModeAndError ? current.mode : "hosting",
+            recovery: withRoomMetadata(current.recovery ?? recovery, normalizedRoom, deploymentUrl),
+            room: normalizedRoom,
+            roomReady: true,
+            error: preserveModeAndError
+              ? current.error
+              : persisted
+                ? null
+                : "Accepted room state could not be cached locally."
+          };
+        });
       },
       (error) => {
         setSession((current) => {
@@ -153,6 +265,13 @@ export function useHostSession({
             current.mode !== "recovery_required"
           ) {
             return current;
+          }
+          if (roomErrorCode(error) === "INVALID_CAPABILITY" && current.recovery?.hostDeviceId) {
+            clearHostRecovery();
+            return {
+              mode: "local",
+              notice: "Host access on this device was removed. Your latest snapshot stays saved locally."
+            };
           }
           if (roomErrorCode(error) === "ROOM_NOT_FOUND") {
             return {
@@ -258,7 +377,8 @@ export function useHostSession({
         role: "host",
         secret: recovery.hostSecret,
         roomName: recovery.roomName,
-        joinedAt: Date.now()
+        joinedAt: Date.now(),
+        ...(deploymentUrl ? { deploymentUrl } : {})
       });
       void refreshRoomHistory();
       setSession({
@@ -316,27 +436,42 @@ export function useHostSession({
         .then((room) => {
           mutationPending.current = false;
           if (!isHostSessionFor(sessionRef.current, publicId)) return;
+          const normalizedState = normalizeRoomState(room.state);
+          if (!normalizedState || normalizedState.localGameId !== current.recovery!.localGameId) {
+            setSession((next) =>
+              isHostSessionFor(next, publicId)
+                ? {
+                    ...next,
+                    pending: false,
+                    roomReady: false,
+                    error: "The hosted room returned an invalid game snapshot."
+                  }
+                : next
+            );
+            return;
+          }
+          const normalizedRoom = { ...room, state: normalizedState };
           // The subscription may already have delivered this version or a newer
           // one (guest approvals, takeover); never roll the room back.
           const stored = loadHostRecovery();
           const base = stored?.publicId === publicId ? stored : current.recovery!;
-          const alreadyCurrent = base.lastKnownVersion >= room.version;
+          const alreadyCurrent = base.lastKnownVersion >= normalizedRoom.version;
           let persisted = true;
           if (!alreadyCurrent) {
-            updateHostRecovery(base, room, deploymentUrl);
-            lastAcceptedHostStateRef.current = room.state;
-            localDispatch({ type: "replace_state_from_import", state: room.state });
-            persisted = trySaveGameState(room.state);
+            updateHostRecovery(base, normalizedRoom, deploymentUrl);
+            lastAcceptedHostStateRef.current = normalizedState;
+            localDispatch({ type: "replace_state_from_import", state: normalizedState });
+            persisted = trySaveGameState(normalizedState);
           }
           setSession((next) => {
             if (next.mode !== "hosting" || next.recovery?.publicId !== publicId) return next;
             const error = persisted ? null : "Accepted room state could not be cached locally.";
-            if (!next.room || next.room.version >= room.version) {
+            if (!next.room || next.room.version >= normalizedRoom.version) {
               return { ...next, pending: false, error };
             }
             const nextRoom: HostRoomProjection = {
               ...next.room,
-              ...room,
+              ...normalizedRoom,
               controllerStatus: "active"
             };
             return {
@@ -463,10 +598,35 @@ export function useHostSession({
     });
   }, []);
 
+  /** Disconnects a paired secondary host device without ending the room for the primary host or guests. */
+  const leaveHostDevice = useCallback(async () => {
+    const current = sessionRef.current;
+    if (
+      (current.mode !== "hosting" && current.mode !== "recovery_required") ||
+      !current.recovery?.hostDeviceId
+    ) {
+      return;
+    }
+    const { publicId, hostSecret, hostDeviceId } = current.recovery;
+    if (current.connected && transport.revokeHostDevice) {
+      try {
+        await transport.revokeHostDevice({ publicId, hostSecret, hostDeviceId });
+      } catch {
+        // Even if the device was already revoked or offline, disconnecting locally still works.
+      }
+    }
+    clearHostRecovery();
+    setSession({
+      mode: "local",
+      notice: "Disconnected this host device. The shared room is still active."
+    });
+  }, [transport]);
+
   return {
     dispatch,
     shareGame,
     endSharing,
+    leaveHostDevice,
     retryRecovery,
     retryUnavailableRoom,
     continueLocally
