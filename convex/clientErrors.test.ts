@@ -9,7 +9,7 @@ import { api, internal } from "./_generated/api";
 import { CLIENT_ERROR_PRUNE_BATCH, CLIENT_ERROR_RETENTION_MS, MAX_CLIENT_ERROR_ROWS } from "./clientErrors";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 
 function setup() {
   const test = convexTest(schema, modules);

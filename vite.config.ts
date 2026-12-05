@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { serviceWorkerPrecache } from "./vite-plugins/serviceWorkerPrecache";
+import { serviceWorkerPrecache } from "./vite-plugins/serviceWorkerPrecache.ts";
 
 /** Names the build in client error reports: the CI commit, else the local one, else the build time. */
 function buildId(): string {

@@ -10,7 +10,7 @@ import { createDefaultGameState } from "../src/state/seedGame";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const hostSecret = "host_abcdefghijklmnopqrstuvwxyz0123456789AB";
 const inviteSecret = "invite_abcdefghijklmnopqrstuvwxyz0123456789";
 const guestSecret = "guest_abcdefghijklmnopqrstuvwxyz0123456789A";

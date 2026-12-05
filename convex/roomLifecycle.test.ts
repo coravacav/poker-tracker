@@ -25,7 +25,7 @@ import {
 } from "./lib/roomLifecycle";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const DAY = 24 * 60 * 60 * 1000;
 // Near the 1 MiB document cap, beyond the 700 KB snapshot limit.
 const PADDING = "x".repeat(1_000_000);

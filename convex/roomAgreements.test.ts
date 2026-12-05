@@ -15,7 +15,7 @@ import { AGREEMENT_TTL_MS } from "./lib/roomAgreements";
 import { ACTIVE_ROOM_IDLE_MS, ENDED_DETAIL_RETENTION_MS } from "./lib/roomLifecycle";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const hostSecret = "host_abcdefghijklmnopqrstuvwxyz0123456789AB";
 const inviteSecret = "invite_abcdefghijklmnopqrstuvwxyz0123456789";
 const controllerId = "controller_abcdefghijklmnop";

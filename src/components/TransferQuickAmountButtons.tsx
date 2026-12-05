@@ -30,7 +30,7 @@ export function TransferQuickAmountButtons({
         key={label}
         onClick={() => onSelect(amountCents)}
       >
-        <span>{label}</span>
+        <span>{label}</span>{" "}
         <small>{formatCurrency(amountCents)}</small>
       </button>
     );

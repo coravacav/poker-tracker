@@ -19,7 +19,7 @@ import { MAX_ACTIVE_ROOMS } from "./lib/creationLimits";
 import { MAX_ROOMS_PER_BATCH } from "./lib/roomLifecycle";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const ownerSecret = "profile_abcdefghijklmnopqrstuvwxyz0123456789";
 const inviteSecret = "invite_abcdefghijklmnopqrstuvwxyz0123456789";
 const controllerId = "controller_abcdefghijklmnop";

@@ -9,7 +9,7 @@ import { createDefaultGameState } from "../src/state/seedGame";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const friendCode = "ABCDEFGHJKMNPQRSTVWXY234";
 const newFriendCode = "23456789ABCDEFGHJKMNPQRS";
 const ownerSecret = "profile_abcdefghijklmnopqrstuvwxyz0123456789";

@@ -11,7 +11,7 @@ import { HOST_DEVICE_LINK_TTL_MS } from "./lib/roomHosting";
 import { ENDED_DETAIL_RETENTION_MS } from "./lib/roomLifecycle";
 import schema from "./schema";
 
-const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const modules = import.meta.glob(["./**/*.*s", "!./**/*.*.*"]);
 const primaryHostSecret = "host_primary_abcdefghijklmnopqrstuvwxyz01234";
 const phoneHostSecret = "host_phone_zyxwvutsrqponmlkjihgfedcba9876543";
 const inviteSecret = "invite_abcdefghijklmnopqrstuvwxyz0123456789";
