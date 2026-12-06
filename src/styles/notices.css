@@ -4,7 +4,21 @@
 
 .export-row {
   display: grid;
-  gap: 8px;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.export-row-section {
+  display: grid;
+  gap: 6px;
+}
+
+.export-row-label {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .export-row-files {
@@ -15,13 +29,22 @@
 
 .export-row-files .text-button {
   min-width: 0;
-  padding-inline: 6px;
+  padding-inline: 8px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .export-row-reset {
-  justify-self: start;
-  margin-top: 6px;
+  width: 100%;
+  justify-self: stretch;
+  border-color: rgba(180, 35, 24, 0.24);
   color: var(--red);
+  font-weight: 600;
+}
+
+.export-row-reset:hover:not(:disabled) {
+  border-color: rgba(180, 35, 24, 0.45);
+  background: var(--red-soft);
 }
 
 .inline-error {

@@ -330,18 +330,22 @@ export function ChipDenominationPanel({
             ) : (
               <span className="muted">Values are in {currencyCode} and may be changed later.</span>
             )}
-            <button
-              className="primary-button"
-              type="button"
-              disabled={readOnly}
-              onClick={() => saveKey(rows)}
-            >
-              <Save size={16} />
-              Save chip key
-            </button>
+            <div className="chip-key-footer-actions">
+              {saved ? (
+                <span className="chip-key-saved" role="status">Chip value key saved.</span>
+              ) : null}
+              <button
+                className="primary-button"
+                type="button"
+                disabled={readOnly}
+                onClick={() => saveKey(rows)}
+              >
+                <Save size={16} />
+                Save chip key
+              </button>
+            </div>
           </div>
           {error ? <div className="notice notice-warning">{error}</div> : null}
-          {saved ? <div className="notice notice-ok">Chip value key saved.</div> : null}
         </>
       )}
     </section>

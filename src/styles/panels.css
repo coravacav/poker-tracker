@@ -1,14 +1,137 @@
-.setup-mode > .panel,
 .settle-mode > .panel {
   min-height: 0;
   overflow: auto;
 }
 
+.setup-mode-toggle {
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.setup-mode-toggle.is-active {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
 .setup-panel {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(112px, 0.7fr);
+  gap: 10px;
   align-items: end;
+}
+
+.setup-advanced {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.setup-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  list-style: none;
+}
+
+.setup-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-advanced > summary:hover {
+  color: var(--ink);
+}
+
+.setup-advanced-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-advanced-chevron {
+  transition: transform 140ms ease;
+}
+
+.setup-advanced[open] .setup-advanced-chevron {
+  transform: rotate(180deg);
+}
+
+.setup-advanced-meta {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.setup-advanced-body {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* On pointer-driven desktops, tighten Setup controls so Game Setup, Players, Chip Value Key,
+   and Player History fit on one screen without internal panel scrollbars. Touch devices keep 44px targets. */
+@media (min-width: 821px) and (pointer: fine) {
+  .setup-mode {
+    gap: 10px;
+  }
+
+  .setup-mode > .panel {
+    padding: 12px 14px;
+  }
+
+  .setup-mode .panel-heading {
+    margin-bottom: 8px;
+  }
+
+  .setup-mode input:not([type="checkbox"]),
+  .setup-mode select,
+  .setup-mode .text-button,
+  .setup-mode .primary-button,
+  .setup-mode .setup-buy-in-presets button {
+    min-height: 36px;
+    padding-block: 6px;
+  }
+
+  .setup-mode .icon-button {
+    width: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .setup-mode .player-list {
+    gap: 6px;
+  }
+
+  .setup-mode .chip-key-row input[type="color"] {
+    min-height: 36px;
+    height: 36px;
+    padding: 3px;
+  }
+
+  .setup-mode .chip-swatch-large {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 5px;
+  }
+
+  .setup-mode .chip-key-row > .icon-button {
+    margin-bottom: 0;
+  }
+
+  .setup-mode .shared-room-history {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
 }
 
 .setup-buy-in-presets {

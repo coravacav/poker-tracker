@@ -118,3 +118,29 @@ test("hides a name's hint at once when the keyboard moves focus, even right afte
   await page.keyboard.press("Tab");
   await expect(page.getByText("New to Player History")).toBeHidden({ timeout: 300 });
 });
+
+test("keeps Currency under Advanced and shows Chip Value Key without scrolling on desktop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop Setup layout check");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start new game" }).click();
+
+  // Currency is tucked under Advanced until opened.
+  await expect(page.getByRole("combobox", { name: "Currency" })).toBeHidden();
+  await page.locator(".setup-advanced > summary").click();
+  await expect(page.getByRole("combobox", { name: "Currency" })).toBeVisible();
+  await page.locator(".setup-advanced > summary").click();
+  await expect(page.getByRole("combobox", { name: "Currency" })).toBeHidden();
+
+  // Configure a typical 4-chip key and verify Chip Value Key and the Setup page fit without scrolling.
+  await page.getByRole("button", { name: "Fast chip entry" }).click();
+  await page.getByLabel("Chip colors and values (one per line)").fill("White = 1\nRed = 2\nBlue = 5\nGreen = 10");
+  await page.getByRole("button", { name: "Save chip key" }).click();
+
+  const chipPanel = page.getByRole("region", { name: "Chip value key" });
+  const chipScroll = await chipPanel.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(chipScroll, "Chip Value Key should not scroll internally").toBeLessThanOrEqual(0);
+
+  const setupScroll = await page.locator(".setup-mode").evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(setupScroll, "Setup should fit on one 1440x900 desktop page").toBeLessThanOrEqual(0);
+});

@@ -1,6 +1,5 @@
 .chip-denomination-panel {
   grid-column: 1 / -1;
-  overflow: auto;
 }
 
 .chip-key-empty {
@@ -34,19 +33,52 @@
 
 .chip-key-rows {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
 }
 
 .chip-key-row {
   display: grid;
-  grid-template-columns: auto 70px minmax(140px, 1fr) minmax(110px, 0.6fr) auto;
+  grid-template-columns: auto 56px minmax(110px, 1fr) minmax(84px, 0.55fr) auto;
   gap: 8px;
   align-items: end;
 }
 
 .chip-key-row label {
+  position: relative;
   display: grid;
   gap: 4px;
+}
+
+.chip-key-row > .icon-button {
+  margin-bottom: 2px;
+}
+
+/* Show column labels once at the top of each column; keep them for screen readers on every row. */
+@media (min-width: 901px) {
+  .chip-key-row:nth-child(n + 3) label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 561px) and (max-width: 900px) {
+  .chip-key-rows {
+    grid-template-columns: 1fr;
+  }
+
+  .chip-key-row:nth-child(n + 2) label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
 }
 
 .chip-key-row input[type="color"] {
@@ -57,10 +89,27 @@
 
 .chip-key-footer {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   align-items: center;
   justify-content: space-between;
-  margin-top: 12px;
+  margin-top: 10px;
+}
+
+.chip-key-footer-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.chip-key-saved {
+  border-radius: 7px;
+  padding: 6px 10px;
+  color: var(--green);
+  background: var(--green-soft);
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 
 /* Edits in the chip key editor are kept only until Setup is left, so say so. */

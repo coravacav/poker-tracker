@@ -109,34 +109,37 @@ export function ExportImportControls({
 
   return (
     <div className="export-row setup-field-wide">
-      {/* File actions share a row; the red reset sits apart on its own line, away from them. */}
-      <div className="export-row-files" role="group" aria-label="Game files">
-        <button className="text-button" type="button" onClick={exportGame} title="Export JSON" aria-label="Export JSON">
-          <Download size={16} aria-hidden="true" />Export
-        </button>
-        <button
-          className="text-button"
-          type="button"
-          onClick={() => void exportFullBackup(state)}
-          title="Back up all games"
-          aria-label="Back up all games"
-        >
-          <DatabaseBackup size={16} aria-hidden="true" />Back up
-        </button>
-        <button
-          className="text-button"
-          type="button"
-          disabled={localFileActionsDisabled}
-          onClick={() => inputRef.current?.click()}
-          title={
-            hostingSharedRoom
-              ? "Stop sharing before importing a game or backup"
-              : "Import JSON or backup"
-          }
-          aria-label="Import JSON or backup"
-        >
-          <Upload size={16} aria-hidden="true" />Import
-        </button>
+      {/* File actions share a row under their label; the red reset sits apart below them. */}
+      <div className="export-row-section">
+        <span className="export-row-label" aria-hidden="true">Game files</span>
+        <div className="export-row-files" role="group" aria-label="Game files">
+          <button className="text-button" type="button" onClick={exportGame} title="Export JSON" aria-label="Export JSON">
+            <Download size={16} aria-hidden="true" />Export
+          </button>
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => void exportFullBackup(state)}
+            title="Back up all games"
+            aria-label="Back up all games"
+          >
+            <DatabaseBackup size={16} aria-hidden="true" />Back up
+          </button>
+          <button
+            className="text-button"
+            type="button"
+            disabled={localFileActionsDisabled}
+            onClick={() => inputRef.current?.click()}
+            title={
+              hostingSharedRoom
+                ? "Stop sharing before importing a game or backup"
+                : "Import JSON or backup"
+            }
+            aria-label="Import JSON or backup"
+          >
+            <Upload size={16} aria-hidden="true" />Import
+          </button>
+        </div>
       </div>
       <button
         className="text-button export-row-reset"

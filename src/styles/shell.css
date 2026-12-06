@@ -142,7 +142,10 @@
 .setup-mode {
   display: grid;
   grid-template-columns: minmax(360px, 0.9fr) minmax(420px, 1.1fr);
+  grid-template-rows: auto auto auto;
+  align-content: start;
   gap: 12px;
   max-width: 1180px;
   margin: 0 auto;
+  overflow: auto;
 }

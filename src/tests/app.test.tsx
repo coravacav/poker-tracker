@@ -630,10 +630,16 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Undo recent transaction action" })).toBeVisible();
   });
 
-  it("changes the game currency from Setup and relabels every amount", () => {
+  it("changes the game currency from Setup's Advanced settings and relabels every amount", () => {
     renderGameApp();
     fireEvent.click(screen.getByRole("button", { name: "Setup" }));
 
+    const advancedSummary = screen.getByText("Advanced").closest("summary")!;
+    const advancedDetails = advancedSummary.closest("details") as HTMLDetailsElement;
+    expect(advancedDetails.open).toBe(false);
+    expect(advancedSummary).toHaveTextContent("USD");
+
+    fireEvent.click(advancedSummary);
     const picker = screen.getByRole("combobox", { name: "Currency" });
     expect(picker).toHaveValue("USD");
     expect(within(picker).getByRole("option", { name: "EUR · Euro" })).toBeInTheDocument();
@@ -643,6 +649,7 @@ describe("App", () => {
     fireEvent.change(picker, { target: { value: "EUR" } });
     expect(confirm).not.toHaveBeenCalled();
     expect(picker).toHaveValue("EUR");
+    expect(advancedSummary).toHaveTextContent("EUR");
     expect(screen.getByRole("button", { name: "Set buy-in to €50" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set buy-in to $50" })).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toMatchObject({
@@ -659,6 +666,7 @@ describe("App", () => {
 
     // With transactions recorded, switching asks first; declining keeps the currency.
     fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByText("Advanced").closest("summary")!);
     confirm.mockReturnValueOnce(false);
     fireEvent.change(screen.getByRole("combobox", { name: "Currency" }), { target: { value: "GBP" } });
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("nothing is converted"));
@@ -675,6 +683,10 @@ describe("App", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(createDefaultGameState("CAD")));
     renderGameApp();
     fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    const advancedSummary = screen.getByText("Advanced").closest("summary")!;
+    expect((advancedSummary.closest("details") as HTMLDetailsElement).open).toBe(false);
+    expect(advancedSummary).toHaveTextContent("CAD");
+    fireEvent.click(advancedSummary);
     expect(screen.getByRole("combobox", { name: "Currency" })).toHaveValue("CAD");
     expect(screen.getByRole("button", { name: "Set buy-in to CA$20" })).toBeInTheDocument();
   });

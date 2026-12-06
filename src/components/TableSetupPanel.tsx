@@ -1,4 +1,4 @@
-import { ShieldCheck, ShieldOff } from "lucide-react";
+import { ChevronDown, ShieldCheck, ShieldOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import {
@@ -105,10 +105,25 @@ export function TableSetupPanel({
           <p className="eyebrow">Before play</p>
           <h2>Game Setup</h2>
         </div>
+        <button
+          aria-pressed={readOnly}
+          className={`text-button setup-mode-toggle${readOnly ? " is-active" : ""}`}
+          disabled={forcedReadOnly}
+          type="button"
+          onClick={() => setReadOnly(!readOnly)}
+          title={
+            forcedReadOnly
+              ? "Read-only mode is controlled by the shared session right now"
+              : "Toggle read-only audit mode"
+          }
+        >
+          {readOnly ? <ShieldCheck size={16} aria-hidden="true" /> : <ShieldOff size={16} aria-hidden="true" />}
+          {readOnly ? "Read-only" : "Editable"}
+        </button>
       </div>
 
       <div className="setup-panel">
-        <label className="compact-field setup-field-wide">
+        <label className="compact-field">
           <span>Game</span>
           <input
             disabled={readOnly}
@@ -137,21 +152,6 @@ export function TableSetupPanel({
           />
         </label>
 
-        <label className="compact-field">
-          <span>Currency</span>
-          <select
-            disabled={readOnly}
-            value={currencyCode}
-            onChange={(event) => changeCurrency(event.currentTarget.value)}
-          >
-            {SUPPORTED_CURRENCY_CODES.map((code) => (
-              <option key={code} value={code}>
-                {code} · {CURRENCY_NAMES[code]}
-              </option>
-            ))}
-          </select>
-        </label>
-
         <label className="compact-field money-field">
           <span>Buy-in</span>
           <input
@@ -163,6 +163,8 @@ export function TableSetupPanel({
             onChange={(event) => setBuyInInput(event.currentTarget.value)}
           />
         </label>
+
+        {buyInError ? <span className="inline-error setup-field-wide">{buyInError}</span> : null}
 
         <div className="setup-buy-in-presets" role="group" aria-label="Common buy-in amounts">
           <span>Quick buy-in</span>
@@ -186,20 +188,36 @@ export function TableSetupPanel({
           </div>
         </div>
 
-        <button
-          className="text-button"
-          disabled={forcedReadOnly}
-          type="button"
-          onClick={() => setReadOnly(!readOnly)}
-          title={
-            forcedReadOnly
-              ? "Read-only mode is controlled by the shared session right now"
-              : "Toggle read-only audit mode"
-          }
-        >
-          {readOnly ? <ShieldCheck size={16} /> : <ShieldOff size={16} />}
-          {readOnly ? "Read-only" : "Editable"}
-        </button>
+        <details className="setup-advanced setup-field-wide">
+          <summary>
+            <span className="setup-advanced-title">
+              <ChevronDown size={15} className="setup-advanced-chevron" aria-hidden="true" />
+              Advanced
+            </span>
+            <span className="setup-advanced-meta">{currencyCode}</span>
+          </summary>
+          <div className="setup-advanced-body">
+            <label className="compact-field">
+              <span>Currency</span>
+              <select
+                disabled={readOnly}
+                value={currencyCode}
+                onChange={(event) => changeCurrency(event.currentTarget.value)}
+              >
+                {SUPPORTED_CURRENCY_CODES.map((code) => (
+                  <option key={code} value={code}>
+                    {code} · {CURRENCY_NAMES[code]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {venmoHidden ? (
+              <span className="inline-hint">
+                Venmo pay links are only offered for USD games.
+              </span>
+            ) : null}
+          </div>
+        </details>
 
         <ExportImportControls
           dispatch={dispatch}
@@ -207,12 +225,6 @@ export function TableSetupPanel({
           readOnly={readOnly}
           state={state}
         />
-        {buyInError ? <span className="inline-error">{buyInError}</span> : null}
-        {venmoHidden ? (
-          <span className="inline-hint setup-field-wide">
-            Venmo pay links are only offered for USD games.
-          </span>
-        ) : null}
       </div>
     </section>
   );

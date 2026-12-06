@@ -173,6 +173,10 @@
     height: auto;
   }
 
+  .setup-mode {
+    overflow: visible;
+  }
+
   /* One row of title and actions above the mode tabs, so play starts higher on the screen. */
   .app-header {
     position: static;
@@ -486,6 +490,10 @@
     flex-direction: column;
   }
 
+  .chip-key-rows {
+    grid-template-columns: 1fr;
+  }
+
   .chip-key-row {
     grid-template-columns: auto 64px minmax(0, 1fr) auto;
   }
@@ -498,6 +506,7 @@
     grid-column: 4;
     grid-row: 1 / span 2;
     align-self: center;
+    margin-bottom: 0;
   }
 
   .chip-key-footer,
@@ -631,7 +640,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seat-slot {
+  .seat-slot,
+  .setup-advanced-chevron {
     transition: none;
   }
 }
