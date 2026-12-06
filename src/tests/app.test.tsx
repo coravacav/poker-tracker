@@ -566,6 +566,71 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "Partial cash-out" })).toBeInTheDocument();
   });
 
+  it("lets mobile rebuys use partial, multiple, or custom amounts while keeping desktop one-tap", () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+
+    try {
+      const mobile = renderGameApp();
+
+      // Initial buy-in stays one-tap on mobile.
+      fireEvent.click(screen.getByRole("button", { name: "Buy in for Player 1" }));
+      const playerOneSeat = () =>
+        screen.getByRole("heading", { name: "Player 1" }).closest("article") as HTMLElement;
+      expect(within(playerOneSeat()).getByText("in for $20.00")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Rebuy" })).not.toBeInTheDocument();
+
+      // Subsequent rebuys on mobile open a dialog allowing partial, multiple, or custom amounts.
+      const rebuyButton = screen.getByRole("button", { name: "Rebuy for Player 1" });
+      expect(rebuyButton).toHaveAttribute("title", "Record rebuy");
+      fireEvent.click(rebuyButton);
+
+      const dialog = screen.getByRole("dialog", { name: "Rebuy" });
+      expect(within(dialog).getByRole("heading", { name: "Rebuy Player 1" })).toBeInTheDocument();
+      expect(within(dialog).getByLabelText("Amount")).toHaveValue("20.00");
+      expect(within(dialog).getByRole("button", { name: "2 buy-ins $40.00" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "1 buy-in $20.00" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "1/2 buy-in $10.00" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "1/4 buy-in $5.00" })).toBeInTheDocument();
+
+      fireEvent.change(within(dialog).getByLabelText("Amount"), { target: { value: "0" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Record rebuy" }));
+      expect(within(dialog).getByText("Enter a positive rebuy amount.")).toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "1/2 buy-in $10.00" }));
+      expect(within(dialog).getByLabelText("Rebuy preview")).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Record rebuy" }));
+      expect(screen.queryByRole("dialog", { name: "Rebuy" })).not.toBeInTheDocument();
+      expect(within(playerOneSeat()).getByText("in for $30.00")).toBeInTheDocument();
+
+      // Custom amount above a single buy-in also works.
+      fireEvent.click(screen.getByRole("button", { name: "Rebuy for Player 1" }));
+      const secondDialog = screen.getByRole("dialog", { name: "Rebuy" });
+      fireEvent.change(within(secondDialog).getByLabelText("Amount"), { target: { value: "35" } });
+      fireEvent.click(within(secondDialog).getByRole("button", { name: "Record rebuy" }));
+      expect(within(playerOneSeat()).getByText("in for $65.00")).toBeInTheDocument();
+
+      const chipPool = screen.getByLabelText("Chip pool");
+      expect(within(chipPool).getByText("Issued").nextElementSibling).toHaveTextContent("$65.00");
+
+      mobile.unmount();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalInnerWidth
+      });
+    }
+
+    // Desktop keeps one-tap default buy-in and rebuy.
+    localStorage.clear();
+    renderGameApp();
+    fireEvent.click(screen.getByRole("button", { name: "Record default buy-in for Player 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record one-tap default rebuy for Player 1" }));
+    expect(screen.queryByRole("dialog", { name: "Rebuy" })).not.toBeInTheDocument();
+    const playerOneDesktop = screen.getByRole("heading", { name: "Player 1" }).closest("article") as HTMLElement;
+    expect(within(playerOneDesktop).getByText("in for $40.00")).toBeInTheDocument();
+  });
+
   it("records a settlement-ready full debt coverage and recalculates payments", () => {
     const state = createDefaultGameState();
     state.players = state.players.slice(0, 2);

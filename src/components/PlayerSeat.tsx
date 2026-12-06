@@ -63,7 +63,11 @@ export function PlayerSeat({
   const inForCents = !cashedOut && netCents < 0 ? -netCents : 0;
   const netClass =
     netCents > 0 ? "positive" : netCents < 0 && inForCents === 0 ? "negative" : "neutral";
-  const buyInTitle = hasBoughtIn ? "Record one-tap default rebuy" : "Record default buy-in";
+  const buyInTitle = hasBoughtIn
+    ? compactView
+      ? "Record rebuy"
+      : "Record one-tap default rebuy"
+    : "Record default buy-in";
   // Icon buttons repeat on every seat, so each name says whose seat it acts on. In the compact
   // list the visible word leads the name, so speech input can use what is on screen.
   const actionLabel = (visible: string, full: string) =>

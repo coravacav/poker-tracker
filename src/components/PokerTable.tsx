@@ -17,6 +17,7 @@ import { createId } from "../state/seedGame";
 import { usePersonSuggestions } from "../state/usePeople";
 import { buildInsertionTargets, LayoutInsertionTarget } from "./pokerTable/LayoutInsertionTarget";
 import { PartialCashOutDialog, type PartialCashOutDraft } from "./pokerTable/PartialCashOutDialog";
+import { RebuyDialog, type RebuyDraft } from "./pokerTable/RebuyDialog";
 import { RenamePlayerDialog, type RenameDraft } from "./pokerTable/RenamePlayerDialog";
 import { SeatSlot } from "./pokerTable/SeatSlot";
 import { TableToolbar, type PlayerArrangement } from "./pokerTable/TableToolbar";
@@ -62,6 +63,8 @@ export function PokerTable({
 }: PokerTableProps) {
   const [transferDraft, setTransferDraft] = useState<TransferDraft | null>(null);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [rebuyDraft, setRebuyDraft] = useState<RebuyDraft | null>(null);
+  const [rebuyError, setRebuyError] = useState<string | null>(null);
   const [partialCashOutDraft, setPartialCashOutDraft] =
     useState<PartialCashOutDraft | null>(null);
   const [partialCashOutError, setPartialCashOutError] = useState<string | null>(null);
@@ -172,6 +175,25 @@ export function PokerTable({
     });
   }
 
+  function openRebuy(player: Player) {
+    setRebuyDraft({
+      playerId: player.id,
+      amountInput: defaultBuyInCents > 0 ? centsToInputValue(defaultBuyInCents) : "",
+      note: ""
+    });
+    setRebuyError(null);
+  }
+
+  function handleBuyIn(player: Player) {
+    const hasBoughtIn = (summaryByPlayerId.get(player.id)?.bankBuyInsCents ?? 0) > 0;
+    if (compactView && hasBoughtIn) {
+      openRebuy(player);
+      return;
+    }
+
+    quickBuyIn(player);
+  }
+
   function openPartialCashOut(player: Player) {
     setPartialCashOutDraft({
       playerId: player.id,
@@ -267,7 +289,7 @@ export function PokerTable({
                 readOnly={readOnly}
                 slot={slot}
                 summary={player ? summaryByPlayerId.get(player.id) : undefined}
-                onBuyIn={quickBuyIn}
+                onBuyIn={handleBuyIn}
                 onCashOut={openPartialCashOut}
                 onEdit={editPlayerName}
                 onSeatElementChange={setPlayerSeatElement}
@@ -277,6 +299,20 @@ export function PokerTable({
           })}
         </div>
       </DndContext>
+
+      {rebuyDraft ? (
+        <RebuyDialog
+          rebuyDraft={rebuyDraft}
+          setRebuyDraft={setRebuyDraft}
+          rebuyError={rebuyError}
+          setRebuyError={setRebuyError}
+          bankBalanceCents={bankBalanceCents}
+          defaultBuyInCents={defaultBuyInCents}
+          summaryByPlayerId={summaryByPlayerId}
+          onAddTransaction={onAddTransaction}
+          playerName={playerName}
+        />
+      ) : null}
 
       {partialCashOutDraft ? (
         <PartialCashOutDialog
