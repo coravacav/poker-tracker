@@ -19,6 +19,12 @@
   background: var(--green-soft);
 }
 
+.share-button.is-warning {
+  border-color: var(--amber-border);
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
 .guest-session-controls {
   flex-wrap: wrap;
 }

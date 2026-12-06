@@ -11,6 +11,7 @@ import {
 import type { RoomTransport } from "./types";
 import { useFriendDiscovery } from "./useFriendDiscovery";
 import { useGuestSession, useInvitePreview } from "./useGuestSession";
+import { useHostControllerLock } from "./hostControllerLock";
 import { useHostRoomControls } from "./useHostRoomControls";
 import { useHostSession } from "./useHostSession";
 import { useLocalEntryActions, useLocalEntryTracking } from "./useLocalEntry";
@@ -113,6 +114,21 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     onLeave: openHomeAfterWatching
   });
   const hostControls = useHostRoomControls(transport, sessionRef, setSession);
+  const hostLockRoomKey =
+    session.mode === "hosting" && session.recovery
+      ? `${session.recovery.publicId}:${session.room?.currentHostDeviceId ?? session.recovery.hostDeviceId ?? "primary"}`
+      : null;
+  useHostControllerLock({
+    roomKey: hostLockRoomKey,
+    ready:
+      session.mode === "hosting" &&
+      session.connected &&
+      session.roomReady &&
+      session.room?.status === "active",
+    controllerStatus:
+      session.mode === "hosting" ? (session.room?.controllerStatus ?? null) : null,
+    onAutoClaim: hostControls.claimHost
+  });
   const markNotificationsRead = useMarkNotificationsRead(transport, sessionRef, setSession);
   const localEntryActions = useLocalEntryActions({
     localDispatch,

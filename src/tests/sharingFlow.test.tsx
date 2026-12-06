@@ -1143,6 +1143,9 @@ describe("realtime sharing UI", () => {
       renderGameApp(fake.transport);
       act(() => fake.emitHost(hostProjection(local, "duplicate")));
 
+      // Header pill shows a warning state instead of falsely claiming "Sharing live".
+      expect(screen.getByRole("button", { name: "Another tab" })).toBeInTheDocument();
+
       fireEvent.click(await screen.findByRole("button", { name: "Take control here" }));
 
       await waitFor(() =>
@@ -1150,6 +1153,32 @@ describe("realtime sharing UI", () => {
       );
       expect(fake.transport.claimHost).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole("button", { name: "Take control here" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sharing live" })).toBeInTheDocument();
+    });
+
+    it("surfaces a prominent takeover banner in Play when the share dialog is closed on a duplicate tab", async () => {
+      const local = createDefaultGameState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+      saveHostRecovery(hostRecovery(local.localGameId));
+      const fake = fakeTransport(local);
+      fake.transport.claimHost = vi.fn(async () => {
+        fake.emitHost(hostProjection(local, "active", 2));
+      });
+      renderGameApp(fake.transport);
+      act(() => fake.emitHost(hostProjection(local, "duplicate", 1)));
+
+      // Dismiss the Share dialog without taking control yet.
+      fireEvent.click(await screen.findByTitle("Close"));
+
+      // Play buttons are disabled while duplicate, and a top banner explains why with one-tap takeover.
+      const addTransaction = await screen.findByRole("button", { name: "Add transaction" });
+      expect(addTransaction).toBeDisabled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Another tab currently controls this room.");
+      fireEvent.click(screen.getByRole("button", { name: "Take control here" }));
+
+      await waitFor(() => expect(addTransaction).not.toBeDisabled());
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sharing live" })).toBeInTheDocument();
     });
 
     it("keeps a rotated invite when the room updates afterwards", async () => {

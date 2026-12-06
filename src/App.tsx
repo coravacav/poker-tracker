@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { GameApp, preloadGameApp, preloadPlayMode } from "./components/GameApp";
 import type { GuestSeatControls } from "./components/gameApp/GuestSeatPrompt";
@@ -29,6 +29,16 @@ const SpectatorScreen = lazyWithPreload(() =>
 export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
   const gameSession = useGameSession(roomTransport);
   const { session } = gameSession;
+  const [shareDialogOpen, setShareDialogOpen] = useState(true);
+  const hasHostControls =
+    (session.mode === "hosting" ||
+      session.mode === "ending" ||
+      session.mode === "recovery_required" ||
+      session.mode === "room_unavailable") &&
+    Boolean(session.recovery);
+  useEffect(() => {
+    if (!hasHostControls) setShareDialogOpen(true);
+  }, [hasHostControls]);
   // Warm the Player History cache (and move it to IndexedDB if needed) so Home and Setup render it without waiting.
   useEffect(() => {
     void loadArchivedGames();
@@ -239,6 +249,8 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       <HostSharingControls
         connected={session.connected}
         error={session.error}
+        open={shareDialogOpen}
+        onOpenChange={setShareDialogOpen}
         onClaimHost={() => void gameSession.claimHost()}
         onEnd={() => void gameSession.endSharing()}
         onLeaveHostDevice={() => void gameSession.leaveHostDevice()}
@@ -292,6 +304,23 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
     session.mode === "recovery_required" ||
     session.mode === "room_unavailable";
 
+  const duplicateControllerBanner =
+    session.mode === "hosting" &&
+    session.room?.status === "active" &&
+    session.room.controllerStatus === "duplicate" &&
+    !shareDialogOpen ? (
+      <div className="notice notice-warning duplicate-controller-banner" role="alert">
+        <span>Another tab currently controls this room. Edits are paused here.</span>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={() => void gameSession.claimHost()}
+        >
+          Take control here
+        </button>
+      </div>
+    ) : null;
+
   return (
     <GameApp
       dispatch={gameSession.dispatch}
@@ -301,6 +330,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       guest={gameSession.isGuest}
       guestSeat={guestSeat}
       peerGuest={peerGuest}
+      topBanner={duplicateControllerBanner}
       ledgerLabel={
         gameSession.isGuest
           ? peerGuest

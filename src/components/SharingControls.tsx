@@ -9,6 +9,7 @@ import {
   Share2,
   Smartphone,
   StopCircle,
+  TriangleAlert,
   UserRound,
   WifiOff,
   X
@@ -36,6 +37,8 @@ type HostSharingControlsProps = {
   pending: boolean;
   recoveryRequired: boolean;
   error: string | null;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onClaimHost: () => void;
   onEnd: () => void;
   onLeaveHostDevice?: () => void;
@@ -374,6 +377,8 @@ export function HostSharingControls({
   pending,
   recoveryRequired,
   error,
+  open: controlledOpen,
+  onOpenChange,
   onClaimHost,
   onEnd,
   onLeaveHostDevice,
@@ -401,20 +406,27 @@ export function HostSharingControls({
   onResolveBouncedAgreement
 }: HostSharingControlsProps) {
   const formatCurrency = useFormatCurrency();
-  const [open, setOpen] = useState(true);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(true);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean) => {
+    setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
   const [tab, setTab] = useState<ShareTab>("players");
   const { copied, copy } = useCopy();
   const duplicate = room?.controllerStatus === "duplicate";
   const dialogRef = useDialogFocus<HTMLElement>(open, () => setOpen(false));
 
-  const sharingLive = connected && roomReady && room?.status === "active";
+  const sharingLive = connected && roomReady && room?.status === "active" && !duplicate;
   const statusLabel = recoveryRequired
     ? "Recovery needed"
     : roomUnavailable
       ? "Share unavailable"
-      : sharingLive
-        ? "Sharing live"
-        : "Reconnecting";
+      : duplicate
+        ? "Another tab"
+        : sharingLive
+          ? "Sharing live"
+          : "Reconnecting";
   // Guest requests wait until the host decides, so keep them visible while the dialog is closed.
   const waitingRequests = room?.status === "active" ? (room.guestRequests?.length ?? 0) : 0;
   // So are entries players agreed on that need the host (answers for phoneless seats, disputes)
@@ -445,7 +457,7 @@ export function HostSharingControls({
   return (
     <div className="sharing-controls">
       <button
-        className="share-button is-active"
+        className={`share-button ${duplicate ? "is-warning" : "is-active"}`}
         type="button"
         aria-label={waitingLabel ? `${statusLabel}, ${waitingLabel}` : undefined}
         onClick={() => {
@@ -454,7 +466,7 @@ export function HostSharingControls({
           setOpen(true);
         }}
       >
-        {sharingLive ? <Radio size={16} /> : <WifiOff size={16} />}
+        {duplicate ? <TriangleAlert size={16} /> : sharingLive ? <Radio size={16} /> : <WifiOff size={16} />}
         {statusLabel}
         {waitingRequests + needsYou > 0 ? (
           <strong className="notification-count">{waitingRequests + needsYou}</strong>
@@ -518,6 +530,16 @@ export function HostSharingControls({
                     </>
                   ) : (
                     <>
+                      {duplicate ? (
+                        <div className="notice notice-warning duplicate-controller-notice" role="alert">
+                          <span>Another tab currently controls this room.</span>
+                          <button className="primary-button" type="button" onClick={onClaimHost}>
+                            Take control here
+                          </button>
+                        </div>
+                      ) : null}
+                      {!connected ? <div className="notice notice-warning">Host edits are paused until the room reconnects.</div> : null}
+                      {error ? <div className="notice notice-warning">{error}</div> : null}
                       <div
                         className={`shape-segments share-link-segments ${tabs.length === 3 ? "has-three" : ""}`}
                         role="group"
@@ -737,14 +759,6 @@ export function HostSharingControls({
                         ) : null}
                         </>
                       )}
-                      {!connected ? <div className="notice notice-warning">Host edits are paused until the room reconnects.</div> : null}
-                      {duplicate ? (
-                        <div className="notice notice-warning">
-                          Another tab currently controls this room.
-                          <button className="text-button" type="button" onClick={onClaimHost}>Take control here</button>
-                        </div>
-                      ) : null}
-                      {error ? <div className="notice notice-warning">{error}</div> : null}
                       <div className="share-dialog-actions">
                         {isPairedHostDevice && onLeaveHostDevice && !recoveryRequired ? (
                           <button className="text-button" type="button" onClick={onLeaveHostDevice}>

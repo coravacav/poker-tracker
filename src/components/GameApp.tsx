@@ -78,6 +78,7 @@ type GameAppProps = {
   ledgerLabel: string;
   title?: string;
   sessionControls?: ReactNode;
+  topBanner?: ReactNode;
   sessionNotice: string | null;
   sessionStatus?: string | null;
   sharedActivity?: SharedActivity;
@@ -106,6 +107,7 @@ export function GameApp({
   roomHistory,
   onTurnOffWatchLink,
   sessionControls,
+  topBanner,
   sessionNotice,
   sessionStatus = null,
   sharedActivity,
@@ -377,6 +379,7 @@ export function GameApp({
             : null
         }
         sessionControls={sessionControls}
+        topBanner={topBanner}
         setup={
           <LazyBoundary key="setup" fallback={modeFallback("Setup")}>
             <SetupMode

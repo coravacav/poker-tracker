@@ -5,6 +5,14 @@
   min-height: 0;
 }
 
+.app-shell.has-top-banner {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.app-top-banner {
+  padding: 10px 12px 0;
+}
+
 .app-header {
   display: flex;
   gap: 18px;

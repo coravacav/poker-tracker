@@ -75,6 +75,21 @@
   background: var(--amber-soft);
 }
 
+.duplicate-controller-notice,
+.duplicate-controller-banner {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border: 1px solid var(--amber-border);
+}
+
+.duplicate-controller-notice .primary-button,
+.duplicate-controller-banner .primary-button {
+  flex: none;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
 .share-recovery-copy {
   display: grid;
   gap: 4px;

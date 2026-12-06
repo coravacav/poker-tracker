@@ -39,6 +39,7 @@ type AppShellProps = {
   title?: string;
   notifications?: ReactNode;
   sessionControls?: ReactNode;
+  topBanner?: ReactNode;
   cashOut: ReactNode;
   play: ReactNode;
   setup: ReactNode;
@@ -173,6 +174,7 @@ export function AppShell({
   recentTransactionAction,
   recentTransactionLabel,
   sessionControls,
+  topBanner,
   setup,
   settle
 }: AppShellProps) {
@@ -190,7 +192,7 @@ export function AppShell({
               : play;
 
   return (
-    <div className={`app-shell ${guestTabs ? "has-guest-tabs" : ""}`}>
+    <div className={`app-shell ${guestTabs ? "has-guest-tabs" : ""} ${topBanner ? "has-top-banner" : ""}`}>
       <header className="app-header">
         <div className="app-title">
           <p className="eyebrow">{ledgerLabel}</p>
@@ -243,6 +245,8 @@ export function AppShell({
           </div>}
         </nav>
       </header>
+
+      {topBanner ? <div className="app-top-banner">{topBanner}</div> : null}
 
       <main className={`app-main app-main-${mode}`} aria-label={`${mode} mode`}>
         {activeView}
