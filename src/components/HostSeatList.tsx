@@ -20,6 +20,7 @@ export function HostSeatList({
   hostPlayerId,
   hostNotPlaying = false,
   onReleaseSeat,
+  onReopenSeat,
   onAssignSeat,
   onSetHostPlayer,
   onCreatePhoneLink,
@@ -31,6 +32,8 @@ export function HostSeatList({
   hostNotPlaying?: boolean;
   /** `playerId` is the seat shown, so a phone that has since moved isn't released. */
   onReleaseSeat: (guestId: Id<"roomGuests">, playerId: string) => void;
+  /** Reopens a seat the host previously released so a phone can claim it on its own again. */
+  onReopenSeat?: (playerId: string) => void;
   onAssignSeat: (guestId: Id<"roomGuests">, playerId: string) => void;
   onSetHostPlayer: (playerId: string | null) => void;
   /** Makes a one-time link for the host's own phone; null when it failed. */
@@ -222,10 +225,24 @@ export function HostSeatList({
                   </span>
                 </>
               ) : seat.releasedByHost ? (
-                <span className="host-seat-phone">
-                  <span className="host-seat-dot" aria-hidden="true" />
-                  Released · only you can assign it
-                </span>
+                <>
+                  <span className="host-seat-phone">
+                    <span className="host-seat-dot" aria-hidden="true" />
+                    Released · only you can assign it
+                  </span>
+                  {onReopenSeat ? (
+                    <span className="host-seat-actions">
+                      <button
+                        className="host-seat-action"
+                        type="button"
+                        aria-label={`Reopen ${seat.name}’s seat`}
+                        onClick={() => onReopenSeat(seat.playerId)}
+                      >
+                        Reopen
+                      </button>
+                    </span>
+                  ) : null}
+                </>
               ) : (
                 <span className="host-seat-phone">
                   <span className="host-seat-dot" aria-hidden="true" />

@@ -255,6 +255,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
         onSetWatchLink={(on) => void gameSession.setWatchLink(on)}
         onRevokeGuest={(guestId) => void gameSession.revokeGuest(guestId)}
         onReleaseSeat={(guestId, playerId) => void gameSession.releaseSeat(guestId, playerId)}
+        onReopenSeat={(playerId) => void gameSession.reopenSeat(playerId)}
         onAssignSeat={(guestId, playerId) => void gameSession.assignSeat(guestId, playerId)}
         onSetHostPlayer={(playerId) => void gameSession.setHostPlayer(playerId)}
         onCreatePhoneLink={gameSession.createHostPhoneLink}

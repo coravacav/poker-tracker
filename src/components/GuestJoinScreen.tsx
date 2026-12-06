@@ -78,7 +78,9 @@ export function GuestJoinScreen({
             <h1>{roomName ?? "Shared poker game"}</h1>
             <p>
               {(seats?.length ?? 0) > 0
-                ? "Every seat already has a phone. Join with your name to follow along."
+                ? seats?.some((seat) => seat.releasedByHost)
+                  ? "No seats are open to claim right now. Join with your name and ask the host to seat you."
+                  : "Every seat already has a phone. Join with your name to follow along."
                 : "You’ll join with a live, read-only view. Only the host can change the ledger."}
             </p>
             <form

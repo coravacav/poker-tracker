@@ -86,6 +86,13 @@
   background: var(--surface-alt);
 }
 
+.guest-management-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
 .guest-request-list h3 {
   margin: 0;
 }

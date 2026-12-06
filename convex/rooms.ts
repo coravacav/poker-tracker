@@ -43,6 +43,7 @@ import {
   cancelHostPhoneLink as cancelHostPhoneLinkForRoom,
   createHostPhoneLink as createHostPhoneLinkForRoom,
   releaseRoomSeat,
+  reopenRoomSeat,
   setRoomHostPlayer
 } from "./lib/roomSeats";
 import { lifecycleBatchResultValidator, runLifecycleBatch } from "./lib/roomLifecycle";
@@ -327,6 +328,19 @@ export const releaseSeat = mutation({
   },
   returns: v.null(),
   handler: releaseRoomSeat
+});
+
+/** Host: reopens a previously released seat so a phone can claim it on its own again. */
+export const reopenSeat = mutation({
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string(),
+    // The caller's tab; when sent, it must be the tab controlling the room.
+    controllerId: v.optional(v.string()),
+    playerId: v.string()
+  },
+  returns: v.null(),
+  handler: reopenRoomSeat
 });
 
 /** Host: moves a guest's phone to an open seat. */

@@ -146,6 +146,15 @@ export function useHostRoomControls(
     await runHostAction(publicId, () => release({ publicId, hostSecret, controllerId, guestId, playerId }));
   }, [runHostAction, transport]);
 
+  const reopenSeat = useCallback(async (playerId: string) => {
+    const current = sessionRef.current;
+    const reopen = transport.reopenSeat;
+    if (current.mode !== "hosting" || !current.recovery || !reopen) return;
+    const { publicId, hostSecret } = current.recovery;
+    const controllerId = getHostControllerId(() => createCapability(18));
+    await runHostAction(publicId, () => reopen({ publicId, hostSecret, controllerId, playerId }));
+  }, [runHostAction, transport]);
+
   const assignSeat = useCallback(async (guestId: Id<"roomGuests">, playerId: string) => {
     const current = sessionRef.current;
     const assign = transport.assignSeat;
@@ -285,6 +294,7 @@ export function useHostRoomControls(
     answerAgreement,
     resolveBouncedAgreement,
     releaseSeat,
+    reopenSeat,
     assignSeat,
     setHostPlayer,
     createHostPhoneLink,

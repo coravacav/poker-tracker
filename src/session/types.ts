@@ -383,6 +383,13 @@ export type RoomTransport = {
     guestId: Id<"roomGuests">;
     playerId: string;
   }) => Promise<void>;
+  /** Host: reopens a previously released seat so a phone can claim it on its own again. */
+  reopenSeat?: (args: {
+    publicId: string;
+    hostSecret: string;
+    controllerId?: string;
+    playerId: string;
+  }) => Promise<void>;
   assignSeat?: (args: {
     publicId: string;
     hostSecret: string;

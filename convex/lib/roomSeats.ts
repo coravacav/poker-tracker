@@ -371,8 +371,8 @@ async function requireRoomGuest(ctx: MutationCtx, room: Doc<"rooms">, guestId: I
 /**
  * Host: frees the seat a guest's phone holds; the guest stays in the room
  * without one. No phone can then claim that seat on its own (a fresh join
- * included) until the host moves one there. `playerId` is the seat the host
- * saw, so a phone that has since moved isn't released.
+ * included) until the host moves one there or reopens the seat. `playerId` is
+ * the seat the host saw, so a phone that has since moved isn't released.
  */
 export async function releaseRoomSeat(
   ctx: MutationCtx,
@@ -391,6 +391,41 @@ export async function releaseRoomSeat(
   await ctx.db.patch(room._id, {
     releasedSeatPlayerIds: [...released, args.playerId].slice(-MAX_HOST_RELEASED_SEATS)
   });
+  return null;
+}
+
+/**
+ * Host: reopens a seat the host previously released so a phone can claim it on
+ * its own again.
+ */
+export async function reopenRoomSeat(
+  ctx: MutationCtx,
+  args: { publicId: string; hostSecret: string; controllerId?: string; playerId: string }
+) {
+  const room = await requireHostControl(ctx, args);
+  if (room.status !== "active") fail("ROOM_NOT_ACTIVE", "This room is no longer active.");
+  const player = args.playerId.length <= MAX_PLAYER_ID_LENGTH ? activeSeatPlayer(room, args.playerId) : null;
+  if (!player) fail("INVALID_ARGUMENT", "That seat is no longer at the table.");
+  const released = hostReleasedSeats(room);
+  if (released.includes(args.playerId)) {
+    await ctx.db.patch(room._id, {
+      releasedSeatPlayerIds: released.filter((id) => id !== args.playerId)
+    });
+  }
+  const guests = await ctx.db
+    .query("roomGuests")
+    .withIndex("by_room_id_and_revoked_at", (index) =>
+      index.eq("roomId", room._id).eq("revokedAt", undefined)
+    )
+    .take(MAX_ROOM_GUESTS);
+  for (const guest of guests) {
+    const legacyReleased = legacyReleasedSeats(guest);
+    if (legacyReleased.includes(args.playerId)) {
+      await ctx.db.patch(guest._id, {
+        hostReleasedPlayerIds: legacyReleased.filter((id) => id !== args.playerId)
+      });
+    }
+  }
   return null;
 }
 

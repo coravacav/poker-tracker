@@ -54,6 +54,7 @@ type HostSharingControlsProps = {
   onSetWatchLink: (on: boolean) => void;
   onRevokeGuest: (guestId: Id<"roomGuests">) => void;
   onReleaseSeat: (guestId: Id<"roomGuests">, playerId: string) => void;
+  onReopenSeat?: (playerId: string) => void;
   onAssignSeat: (guestId: Id<"roomGuests">, playerId: string) => void;
   onSetHostPlayer: (playerId: string | null) => void;
   /** Makes a one-time link that puts the host's own phone in the host's seat. */
@@ -387,6 +388,7 @@ export function HostSharingControls({
   onSetWatchLink,
   onRevokeGuest,
   onReleaseSeat,
+  onReopenSeat,
   onAssignSeat,
   onSetHostPlayer,
   onCreatePhoneLink,
@@ -652,32 +654,65 @@ export function HostSharingControls({
                             hostPlayerId={room.hostPlayerId ?? null}
                             hostNotPlaying={room.hostNotPlaying === true}
                             onReleaseSeat={onReleaseSeat}
+                            onReopenSeat={onReopenSeat}
                             onAssignSeat={onAssignSeat}
                             onSetHostPlayer={onSetHostPlayer}
                             onCreatePhoneLink={onCreatePhoneLink}
                             onCancelPhoneLink={onCancelPhoneLink}
                           />
                         ) : null}
-                        {(room.guests?.length ?? 0) > 0 ? (
-                          <section className="guest-management-list" aria-labelledby="host-phones-title">
-                            <div className="host-seat-heading">
-                              <h3 id="host-phones-title">Phones</h3>
-                              <span className="muted">Revoke removes a phone from the game</span>
-                            </div>
-                            {room.guests?.map((guest) => (
-                              <div className="guest-management-item" key={guest.id}>
-                                <span className={guest.connected ? "positive" : "muted"}>
-                                  {guest.displayName} · {guest.revoked ? "Revoked" : guest.connected ? "Online" : "Away"}
-                                </span>
-                                {!guest.revoked ? (
-                                  <button className="text-button danger" type="button" onClick={() => onRevokeGuest(guest.id)}>
-                                    Revoke
-                                  </button>
-                                ) : null}
+                        {(room.guests?.length ?? 0) > 0 ? (() => {
+                          const seatedGuestIds = new Set(
+                            (room.seats ?? []).flatMap((seat) => (seat.guest ? [seat.guest.id] : []))
+                          );
+                          const openSeatsForGuests = (room.seats ?? []).filter((seat) => !seat.guest && !seat.isHost);
+                          return (
+                            <section className="guest-management-list" aria-labelledby="host-phones-title">
+                              <div className="host-seat-heading">
+                                <h3 id="host-phones-title">Phones</h3>
+                                <span className="muted">Revoke removes a phone and frees its seat</span>
                               </div>
-                            ))}
-                          </section>
-                        ) : null}
+                              {room.guests?.map((guest) => {
+                                const unseated = !guest.revoked && (room.seats?.length ?? 0) > 0 && !seatedGuestIds.has(guest.id);
+                                return (
+                                  <div className="guest-management-item" key={guest.id}>
+                                    <span className={guest.connected ? "positive" : "muted"}>
+                                      {guest.displayName} · {guest.revoked ? "Revoked" : guest.connected ? "Online" : "Away"}
+                                      {unseated ? " · No seat" : ""}
+                                    </span>
+                                    {!guest.revoked ? (
+                                      <span className="guest-management-actions">
+                                        {unseated && openSeatsForGuests.length > 0 ? (
+                                          <select
+                                            className="host-seat-move"
+                                            aria-label={`Seat ${guest.displayName}’s phone`}
+                                            value=""
+                                            onChange={(event) => {
+                                              const playerId = event.currentTarget.value;
+                                              if (playerId) onAssignSeat(guest.id, playerId);
+                                            }}
+                                          >
+                                            <option value="" disabled>
+                                              Seat at…
+                                            </option>
+                                            {openSeatsForGuests.map((seat) => (
+                                              <option key={seat.playerId} value={seat.playerId}>
+                                                {seat.name}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : null}
+                                        <button className="text-button danger" type="button" onClick={() => onRevokeGuest(guest.id)}>
+                                          Revoke
+                                        </button>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                );
+                              })}
+                            </section>
+                          );
+                        })() : null}
                         {(room.guestRequests?.length ?? 0) > 0 ? (
                           <div className="guest-request-list">
                             <h3>Guest requests</h3>

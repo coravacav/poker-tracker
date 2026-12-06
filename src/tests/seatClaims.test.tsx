@@ -82,6 +82,21 @@ describe("seat picker on the join screen", () => {
     expect(onJoin).toHaveBeenCalledWith({ displayName: "Casey" });
   });
 
+  it("falls back to a name when remaining seats are released by the host", () => {
+    const onJoin = joinScreen(
+      seats.map((seat) =>
+        seat.playerId === "player_maya" || seat.playerId === "player_priya"
+          ? { ...seat, releasedByHost: true }
+          : seat
+      )
+    );
+    expect(screen.queryByRole("group", { name: "Seats" })).not.toBeInTheDocument();
+    expect(screen.getByText(/No seats are open to claim right now/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Display name" }), { target: { value: "Maya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join game" }));
+    expect(onJoin).toHaveBeenCalledWith({ displayName: "Maya" });
+  });
+
   it("falls back to a name when the room has no seats to offer", () => {
     joinScreen(undefined);
     expect(screen.getByRole("textbox", { name: "Display name" })).toBeInTheDocument();
@@ -155,7 +170,12 @@ const hostSeats: HostSeat[] = [
 ];
 
 function hostList(seatList: HostSeat[], hostPlayerId: string | null, hostNotPlaying = false) {
-  const handlers = { onReleaseSeat: vi.fn(), onAssignSeat: vi.fn(), onSetHostPlayer: vi.fn() };
+  const handlers = {
+    onReleaseSeat: vi.fn(),
+    onReopenSeat: vi.fn(),
+    onAssignSeat: vi.fn(),
+    onSetHostPlayer: vi.fn()
+  };
   render(<HostSeatList seats={seatList} hostPlayerId={hostPlayerId} hostNotPlaying={hostNotPlaying} {...handlers} />);
   return handlers;
 }
@@ -182,7 +202,7 @@ describe("host seat list", () => {
     expect(handlers.onAssignSeat).toHaveBeenCalledWith(maya, "player_dev");
   });
 
-  it("marks a seat the host released, which the host's Move can still fill", () => {
+  it("marks a seat the host released, which the host's Move can still fill or Reopen can unlock", () => {
     const handlers = hostList(
       hostSeats.map((seat) => (seat.playerId === "player_dev" ? { ...seat, releasedByHost: true } : seat)),
       "player_alex"
@@ -190,6 +210,8 @@ describe("host seat list", () => {
     const list = screen.getByRole("region", { name: "Seats" });
     expect(within(list).getByText("Released · only you can assign it")).toBeInTheDocument();
     expect(within(list).queryByText("No phone yet")).not.toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: "Reopen Dev’s seat" }));
+    expect(handlers.onReopenSeat).toHaveBeenCalledWith("player_dev");
     fireEvent.change(within(list).getByRole("combobox", { name: "Move Maya’s phone" }), { target: { value: "player_dev" } });
     expect(handlers.onAssignSeat).toHaveBeenCalledWith(maya, "player_dev");
   });

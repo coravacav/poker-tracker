@@ -379,6 +379,83 @@ describe("realtime sharing UI", () => {
       })));
   });
 
+  it("lets the host reopen a released seat or assign an unseated phone from the Phones list", async () => {
+    const local = createDefaultGameState();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+    saveHostRecovery({
+      schemaVersion: 1,
+      publicId: "room_public_123456",
+      localGameId: local.localGameId,
+      hostSecret: "host_abcdefghijklmnopqrstuvwxyz0123456789",
+      inviteSecret: "invite_abcdefghijklmnopqrstuvwxyz0123456789",
+      inviteUrl: "https://example.test/#/join/room_public_123456/invite",
+      roomName: "Poker Night",
+      lastKnownVersion: 0
+    });
+    const fake = fakeTransport(local);
+    const reopenSeat = vi.fn(async (_args: Parameters<NonNullable<RoomTransport["reopenSeat"]>>[0]) => undefined);
+    const assignSeat = vi.fn(async (_args: Parameters<NonNullable<RoomTransport["assignSeat"]>>[0]) => undefined);
+    Object.assign(fake.transport, { reopenSeat, assignSeat });
+    renderGameApp(fake.transport);
+    const [first, second, third] = local.players;
+    const seatedGuestId = "guest_seated" as never;
+    const unseatedGuestId = "guest_unseated" as never;
+    const revokedGuestId = "guest_revoked" as never;
+    act(() => fake.emitHost({
+      ...projection(local),
+      guestCount: 2,
+      guestRequests: [],
+      joiningOpen: true,
+      guests: [
+        { id: seatedGuestId, displayName: third!.name, joinedAt: 1, connected: true, revoked: false },
+        { id: unseatedGuestId, displayName: "Katarina", joinedAt: 2, connected: true, revoked: false },
+        { id: revokedGuestId, displayName: "Old phone", joinedAt: 3, connected: false, revoked: true }
+      ],
+      controllerStatus: "active",
+      hostPlayerId: first!.id,
+      seats: local.players.map((player) => ({
+        playerId: player.id,
+        name: player.name,
+        isHost: player.id === first!.id,
+        ...(player.id === second!.id ? { releasedByHost: true } : {}),
+        guest: player.id === third!.id ? { id: seatedGuestId, displayName: third!.name, connected: true } : null
+      }))
+    }));
+    const dialog = await screen.findByRole("dialog", { name: "Share game" });
+    const seats = within(dialog).getByRole("region", { name: "Seats" });
+    fireEvent.click(within(seats).getByRole("button", { name: `Reopen ${second!.name}’s seat` }));
+    await waitFor(() =>
+      expect(reopenSeat).toHaveBeenCalledWith(expect.objectContaining({
+        publicId: "room_public_123456",
+        hostSecret: "host_abcdefghijklmnopqrstuvwxyz0123456789",
+        controllerId: expect.any(String),
+        playerId: second!.id
+      }))
+    );
+
+    const phones = within(dialog).getByRole("region", { name: "Phones" });
+    expect(within(phones).getByText("Katarina · Online · No seat")).toBeInTheDocument();
+    expect(within(phones).queryByRole("combobox", { name: `Seat ${third!.name}’s phone` })).not.toBeInTheDocument();
+    expect(within(phones).queryByRole("combobox", { name: "Seat Old phone’s phone" })).not.toBeInTheDocument();
+    const seatSelect = within(phones).getByRole("combobox", { name: "Seat Katarina’s phone" });
+    expect(within(seatSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Seat at…",
+      ...local.players
+        .filter((player) => player.id !== first!.id && player.id !== third!.id)
+        .map((player) => player.name)
+    ]);
+    fireEvent.change(seatSelect, { target: { value: second!.id } });
+    await waitFor(() =>
+      expect(assignSeat).toHaveBeenCalledWith(expect.objectContaining({
+        publicId: "room_public_123456",
+        hostSecret: "host_abcdefghijklmnopqrstuvwxyz0123456789",
+        controllerId: expect.any(String),
+        guestId: unseatedGuestId,
+        playerId: second!.id
+      }))
+    );
+  });
+
   it("counts waiting guest requests on the sharing button until the host decides", async () => {
     const local = createDefaultGameState();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(local));

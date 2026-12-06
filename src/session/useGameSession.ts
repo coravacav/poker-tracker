@@ -184,6 +184,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     setWatchLink: hostControls.setWatchLink,
     revokeGuest: hostControls.revokeGuest,
     releaseSeat: hostControls.releaseSeat,
+    reopenSeat: hostControls.reopenSeat,
     assignSeat: hostControls.assignSeat,
     setHostPlayer: hostControls.setHostPlayer,
     createHostPhoneLink: hostControls.createHostPhoneLink,

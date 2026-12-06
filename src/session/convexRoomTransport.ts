@@ -162,6 +162,11 @@ export const convexRoomTransport: RoomTransport = {
     const { client: convex, api } = await loadClient();
     await convex.mutation(api.rooms.releaseSeat, request);
   },
+  async reopenSeat(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.reopenSeat, request);
+  },
   async assignSeat(args) {
     const request = clean(args);
     const { client: convex, api } = await loadClient();

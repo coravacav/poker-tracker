@@ -451,6 +451,86 @@ describe("seat claims", () => {
     expect(own).toMatchObject({ claimed: false });
   });
 
+  it("lets the host reopen a released seat so a phone can claim it again", async () => {
+    const { test, players } = await createRoom();
+    await joinSeat(test, players.second);
+    const maya = await guestId(test, "Maya");
+    await test.mutation(api.rooms.releaseSeat, { publicId, hostSecret, guestId: maya, playerId: players.second });
+    // Also seed a legacy per-phone block to verify reopen clears it too.
+    await test.run(async (ctx) => {
+      await ctx.db.patch(maya, { hostReleasedPlayerIds: [players.second] });
+    });
+
+    expect((await preview(test)).find((seat) => seat.playerId === players.second)?.releasedByHost).toBe(true);
+    await expect(joinSeat(test, players.second, otherGuestSecret)).rejects.toThrow(/Ask the host/);
+
+    // Reopen rejects wrong host secret, duplicate controller, and unknown seats.
+    await expect(
+      test.mutation(api.rooms.reopenSeat, {
+        publicId,
+        hostSecret: wrongHostSecret,
+        playerId: players.second
+      })
+    ).rejects.toThrow();
+    await expect(
+      test.mutation(api.rooms.reopenSeat, {
+        publicId,
+        hostSecret,
+        controllerId: "other_tab",
+        playerId: players.second
+      })
+    ).rejects.toThrow();
+    await expect(
+      test.mutation(api.rooms.reopenSeat, { publicId, hostSecret, playerId: "player_missing" })
+    ).rejects.toThrow(/no longer at the table/);
+
+    await test.mutation(api.rooms.reopenSeat, { publicId, hostSecret, controllerId, playerId: players.second });
+    expect((await hostView(test)).seats.find((seat) => seat.playerId === players.second)?.releasedByHost).toBeUndefined();
+    expect((await preview(test)).find((seat) => seat.playerId === players.second)?.releasedByHost).toBeUndefined();
+    expect((await guestView(test)).seats.find((seat) => seat.playerId === players.second)?.releasedByHost).toBeUndefined();
+
+    // A fresh phone can now rejoin and claim the reopened seat on its own.
+    const rejoined = await joinSeat(test, players.second, otherGuestSecret);
+    expect(rejoined.seatPlayerId).toBe(players.second);
+    expect((await hostView(test)).seats.find((seat) => seat.playerId === players.second)?.guest?.displayName).toBe("Maya");
+
+    // Reopen rejects ended rooms.
+    await test.mutation(api.rooms.end, {
+      publicId,
+      hostSecret,
+      controllerId,
+      expectedVersion: 0,
+      clientActionId: "action_end_reopen_test"
+    });
+    await expect(
+      test.mutation(api.rooms.reopenSeat, { publicId, hostSecret, controllerId, playerId: players.third })
+    ).rejects.toThrow(/no longer active/);
+  });
+
+  it("lets the host assign an unseated phone directly into a released seat", async () => {
+    const { test, players } = await createRoom();
+    await joinSeat(test, players.second);
+    const maya = await guestId(test, "Maya");
+    await test.mutation(api.rooms.releaseSeat, { publicId, hostSecret, guestId: maya, playerId: players.second });
+    await test.mutation(api.rooms.revokeGuest, { publicId, hostSecret, guestId: maya });
+
+    // A returning player joins with their name (unseated) and the host assigns them to the released seat.
+    await joinNamed(test, "Maya", otherGuestSecret);
+    const returningGuest = (await hostView(test)).guests.find((guest) => !guest.revoked);
+    expect(returningGuest).toBeDefined();
+    await test.mutation(api.rooms.assignSeat, {
+      publicId,
+      hostSecret,
+      guestId: returningGuest!.id,
+      playerId: players.second
+    });
+    expect((await guestView(test, otherGuestSecret)).seatPlayerId).toBe(players.second);
+    expect((await hostView(test)).seats.find((seat) => seat.playerId === players.second)).toMatchObject({
+      guest: { id: returningGuest!.id, displayName: "Maya" }
+    });
+    expect((await hostView(test)).seats.find((seat) => seat.playerId === players.second)?.releasedByHost).toBeUndefined();
+  });
+
   it("still lets old clients join with just a name", async () => {
     const { test } = await createRoom();
     const joined = await joinNamed(test, "Casey");
