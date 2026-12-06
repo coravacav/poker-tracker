@@ -22,29 +22,46 @@ export function waitingOnMeCount(agreements: GuestAgreements | undefined, nowMs:
   return agreements?.needsMe.filter((agreement) => !isExpired(agreement, nowMs)).length ?? 0;
 }
 
-/** "Jon gave you $20 in chips", "You bought $10 in chips from Dev", "Priya bought $50 in chips from the bank". */
+function possessive(name: string): string {
+  return name === "you" ? "your" : `${name}'s`;
+}
+
+/**
+ * Plain-English summary of an entry:
+ * - Poker: "Jon gave you $20 in chips", "You bought $10 in chips from Dev", "Priya bought $50 in chips from the bank".
+ * - Food:  "Maya paid $15 for your food", "You paid $15 for Jon's food".
+ */
 export function agreementSentence(agreement: RoomAgreement, viewerId: string | null, format: Format): string {
   const proposer = who(agreement.proposerPlayerId, agreement.proposerName, viewerId);
   const other = who(agreement.counterpartyPlayerId, agreement.counterpartyName, viewerId);
   const amount = format(agreement.amountCents);
+  if (agreement.kind === "bank") {
+    return capitalize(`${proposer} bought ${amount} in chips from the bank`);
+  }
+  if (agreement.category === "food") {
+    return agreement.kind === "give"
+      ? capitalize(`${proposer} paid ${amount} for ${possessive(other)} food`)
+      : capitalize(`${other} paid ${amount} for ${possessive(proposer)} food`);
+  }
   if (agreement.kind === "give") return capitalize(`${proposer} gave ${other} ${amount} in chips`);
-  if (agreement.kind === "buy") return capitalize(`${proposer} bought ${amount} in chips from ${other}`);
-  return capitalize(`${proposer} bought ${amount} in chips from the bank`);
+  return capitalize(`${proposer} bought ${amount} in chips from ${other}`);
 }
 
 /**
  * What a give or buy means at settle-up, from the viewer's side. Settle-up
  * pays by everyone's net in as few payments as possible, so this never says
- * who pays whom, only that chips taken are paid for and chips given come back.
+ * who pays whom, only that chips/food taken are paid for and given come back.
  */
 export function settleUpLine(
   taker: { id: string | null; name: string | null },
   giver: { id: string | null; name: string | null },
-  viewerId: string | null
+  viewerId: string | null,
+  category: "poker" | "food" = "poker"
 ): string {
-  if (taker.id !== null && taker.id === viewerId) return "You'll pay for them at settle-up.";
+  const pronoun = category === "food" ? "it" : "them";
+  if (taker.id !== null && taker.id === viewerId) return `You'll pay for ${pronoun} at settle-up.`;
   if (giver.id !== null && giver.id === viewerId) return "You'll get that back at settle-up.";
-  return `${taker.name ?? "They"} pays for them at settle-up.`;
+  return `${taker.name ?? "They"} pays for ${pronoun} at settle-up.`;
 }
 
 /** The settle-up line for an agreed entry, or null for a bank buy-in (paid to the bank). */
@@ -52,8 +69,11 @@ export function agreementSettleLine(agreement: RoomAgreement, viewerId: string |
   if (agreement.kind === "bank") return null;
   const proposer = { id: agreement.proposerPlayerId, name: agreement.proposerName };
   const other = { id: agreement.counterpartyPlayerId, name: agreement.counterpartyName };
-  // give: the proposer's chips went to the other player; buy: the other way round.
-  return agreement.kind === "give" ? settleUpLine(other, proposer, viewerId) : settleUpLine(proposer, other, viewerId);
+  const category = agreement.category === "food" ? "food" : "poker";
+  // give: the proposer's chips/food went to the other player; buy: the other way round.
+  return agreement.kind === "give"
+    ? settleUpLine(other, proposer, viewerId, category)
+    : settleUpLine(proposer, other, viewerId, category);
 }
 
 /** Who turned a bounced entry back: "Dev said not right", "The host didn't see it". */

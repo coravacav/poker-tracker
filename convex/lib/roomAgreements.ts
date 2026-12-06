@@ -90,7 +90,7 @@ async function requireAgreement(ctx: MutationCtx, room: Doc<"rooms">, agreementI
 function agreementTransaction(
   agreement: Pick<
     Agreement,
-    "kind" | "amountCents" | "note" | "proposerPlayerId" | "counterpartyPlayerId"
+    "kind" | "category" | "amountCents" | "note" | "proposerPlayerId" | "counterpartyPlayerId"
   >,
   agreementId: string,
   confirmation: { confirmedVia: TransactionConfirmation; confirmedByPlayerId?: string },
@@ -114,7 +114,8 @@ function agreementTransaction(
     agreement.kind === "give"
       ? [agreement.proposerPlayerId, agreement.counterpartyPlayerId]
       : [agreement.counterpartyPlayerId, agreement.proposerPlayerId];
-  return { ...base, ...metadata, type: "player_gave", category: "poker", fromPlayerId, toPlayerId };
+  const category = agreement.category === "food" ? "food" : "poker";
+  return { ...base, ...metadata, type: "player_gave", category, fromPlayerId, toPlayerId };
 }
 
 function addAction(transaction: Transaction) {
@@ -228,6 +229,7 @@ export async function proposeRoomAgreement(
     publicId: string;
     guestSecret: string;
     kind: AgreementKind;
+    category?: "poker" | "food";
     amountCents: number;
     counterpartyPlayerId?: string;
     witnessPlayerId?: string;
@@ -270,7 +272,11 @@ export async function proposeRoomAgreement(
 
   let counterpartyPlayerId: string | undefined;
   let witnessPlayerId: string | undefined;
+  let category: "food" | undefined;
   if (args.kind === "bank") {
+    if (args.category === "food") {
+      fail("INVALID_ARGUMENT", "Bank buy-ins cannot be categorized as food.");
+    }
     if (args.counterpartyPlayerId !== undefined) {
       fail("INVALID_ARGUMENT", "A bank buy-in has no other player.");
     }
@@ -294,6 +300,9 @@ export async function proposeRoomAgreement(
       fail("INVALID_ARGUMENT", "Pick another player.");
     }
     counterpartyPlayerId = args.counterpartyPlayerId;
+    if (args.category === "food") {
+      category = "food";
+    }
   }
 
   const open = await ctx.db
@@ -318,7 +327,7 @@ export async function proposeRoomAgreement(
     fail("ROOM_LIMIT_REACHED", "Clear your bounced entries first.");
   }
 
-  const draft = { kind: args.kind, amountCents: args.amountCents, note, proposerPlayerId, counterpartyPlayerId };
+  const draft = { kind: args.kind, category, amountCents: args.amountCents, note, proposerPlayerId, counterpartyPlayerId };
   // The entry must apply to the room as it is now (players, amount, limits).
   const checkError = dryRunError(
     room,
@@ -359,6 +368,7 @@ export async function proposeRoomAgreement(
   const agreementId = await ctx.db.insert("roomAgreements", {
     roomId: room._id,
     kind: args.kind,
+    ...(category !== undefined ? { category } : {}),
     amountCents: args.amountCents,
     ...(note !== undefined ? { note } : {}),
     proposerGuestId: guest._id,

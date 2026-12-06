@@ -298,13 +298,38 @@
   background: var(--primary-bg);
 }
 
+.guest-food-option {
+  display: grid;
+  gap: 8px;
+}
+
+.guest-food-option .food-category-toggle {
+  margin-top: 0;
+}
+
+.guest-food-note input {
+  background: var(--surface);
+}
+
 .guest-chips-summary {
+  display: grid;
+  gap: 2px;
   border-left: 3px solid var(--green);
   border-radius: 6px;
   padding: 10px 12px;
   background: var(--surface);
   font-size: 0.95rem;
   font-weight: 650;
+}
+
+.guest-chips-summary.is-food {
+  border-left-color: var(--amber);
+}
+
+.guest-chips-summary-sub {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
 }
 
 .guest-chips-send {
@@ -391,6 +416,10 @@
 }
 
 .guest-inbox-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 700;

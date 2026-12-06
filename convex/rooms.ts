@@ -171,6 +171,7 @@ export const proposeAgreement = mutation({
     publicId: v.string(),
     guestSecret: v.string(),
     kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+    category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
     amountCents: v.number(),
     counterpartyPlayerId: v.optional(v.string()),
     witnessPlayerId: v.optional(v.string()),

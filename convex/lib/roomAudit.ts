@@ -66,7 +66,8 @@ function describeTransaction(transaction: Transaction, state: GameState): string
   }
 
   if (transaction.type === "player_gave" || transaction.type === "player_transfer") {
-    return `${playerName(state, transaction.fromPlayerId)} gave ${playerName(state, transaction.toPlayerId)} ${amount}`;
+    const suffix = transaction.category === "food" ? " (food)" : "";
+    return `${playerName(state, transaction.fromPlayerId)} gave ${playerName(state, transaction.toPlayerId)} ${amount}${suffix}`;
   }
 
   if (transaction.type === "player_owes") {
@@ -160,6 +161,11 @@ function auditSummary(
   if (type === "void_transaction" && changed[0]) {
     return `Voided ${describeTransaction(changed[0], after)}`;
   }
+  if (type === "set_transaction_category" && changed[0]) {
+    const updated = changed[0];
+    const baseDescription = describeTransaction({ ...updated, category: "poker" }, after);
+    return `Marked ${baseDescription} as ${updated.category === "food" ? "Food" : "Poker"}`;
+  }
   if (type === "undo_recent_transaction" && changed[0]) {
     return `Undid ${describeTransaction(changed[0], before)}`;
   }
@@ -227,7 +233,14 @@ function auditSummary(
 }
 
 function auditKind(type: string, changed: Transaction[]): AuditEventKind {
-  if (["flip_transaction", "void_transaction", "undo_recent_transaction"].includes(type)) {
+  if (
+    [
+      "flip_transaction",
+      "void_transaction",
+      "set_transaction_category",
+      "undo_recent_transaction"
+    ].includes(type)
+  ) {
     return "correction";
   }
   if (["record_cash_out", "replace_cash_out", "save_cash_out_draft", "clear_cash_out_draft", "start_cash_out_correction"].includes(type)) {

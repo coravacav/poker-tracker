@@ -3,11 +3,32 @@ import type {
   Player,
   PlayerId,
   PlayerLedgerSummary,
-  Transaction
+  Transaction,
+  TransactionCategory
 } from "./pokerTypes";
 
 export function getActiveTransactions(transactions: Transaction[]): Transaction[] {
   return transactions.filter((transaction) => !transaction.voidedAt);
+}
+
+/**
+ * The effective category for a player-to-player transfer ("poker" or "food"),
+ * or null for bank / debt-coverage entries that have no transfer category.
+ */
+export function transactionCategory(transaction: Transaction): TransactionCategory | null {
+  if (
+    transaction.type !== "player_gave" &&
+    transaction.type !== "player_owes" &&
+    transaction.type !== "player_transfer"
+  ) {
+    return null;
+  }
+  return transaction.category ?? (transaction.type === "player_owes" ? "food" : "poker");
+}
+
+/** Whether a transaction is a food / non-poker transfer (excluded from mid-game chip totals, included at settlement). */
+export function isFoodTransaction(transaction: Transaction): boolean {
+  return transactionCategory(transaction) === "food";
 }
 
 /** When the first readable transaction (the first buy-in) happened, or null before any. */
@@ -32,7 +53,8 @@ export function hasPlayerTransactions(playerId: PlayerId, transactions: Transact
 
 export function buildPlayerSummaries(
   players: Player[],
-  transactions: Transaction[]
+  transactions: Transaction[],
+  options: { excludeFood?: boolean } = {}
 ): PlayerLedgerSummary[] {
   const summaries = new Map<PlayerId, PlayerLedgerSummary>();
 
@@ -52,6 +74,9 @@ export function buildPlayerSummaries(
   }
 
   for (const transaction of getActiveTransactions(transactions)) {
+    if (options.excludeFood && isFoodTransaction(transaction)) {
+      continue;
+    }
     if (transaction.type === "bank_buy_in" && transaction.toPlayerId) {
       const summary = summaries.get(
         transaction.coveredByPlayerId ?? transaction.toPlayerId
@@ -209,7 +234,10 @@ export function playerChipMoves(playerId: PlayerId, transactions: Transaction[])
       const payer = transaction.coveredByPlayerId;
       if (payer && payer !== playerId) add("covered", transaction.amountCents, payer);
       else add("bank", transaction.amountCents);
-    } else if (transaction.type === "player_gave" || transaction.type === "player_transfer") {
+    } else if (
+      (transaction.type === "player_gave" || transaction.type === "player_transfer") &&
+      !isFoodTransaction(transaction)
+    ) {
       const { fromPlayerId, toPlayerId } = transaction;
       if (!fromPlayerId || !toPlayerId || fromPlayerId === toPlayerId) continue;
       if (toPlayerId === playerId) add("got", transaction.amountCents, fromPlayerId);

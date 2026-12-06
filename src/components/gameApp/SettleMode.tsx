@@ -18,6 +18,7 @@ type SettleModeProps = {
   cashOutOverview: LedgerOverview["cashOutOverview"];
   settlementReady: boolean;
   settlementSummaries: LedgerOverview["settlementSummaries"];
+  foodNetByPlayerId?: LedgerOverview["foodNetByPlayerId"];
   addTransaction: (transaction: Transaction) => boolean;
   setNotice: (notice: string | null) => void;
   setAuditDrawerOpen: (open: boolean) => void;
@@ -34,6 +35,7 @@ export function SettleMode({
   cashOutOverview,
   settlementReady,
   settlementSummaries,
+  foodNetByPlayerId,
   addTransaction,
   setNotice,
   setAuditDrawerOpen
@@ -68,6 +70,7 @@ export function SettleMode({
       settlementPins={state.settlementPins}
       settlementReady={settlementReady}
       summaries={settlementSummaries}
+      foodNetByPlayerId={foodNetByPlayerId}
     />
   );
 

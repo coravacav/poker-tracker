@@ -113,6 +113,7 @@ export function agreementView(state: GameState, agreement: Agreement, hostSeat: 
   return {
     id: agreement._id,
     kind: agreement.kind,
+    ...(agreement.category !== undefined ? { category: agreement.category } : {}),
     amountCents: agreement.amountCents,
     note: agreement.note ?? null,
     proposerPlayerId: agreement.proposerPlayerId,

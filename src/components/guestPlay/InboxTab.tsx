@@ -124,7 +124,10 @@ export function InboxTab({
                       <span className="guest-inbox-eyebrow">
                         {bank
                           ? askedMe ? `${agreement.proposerName} asked you · From bank` : "Witness needed · From bank"
-                          : `From ${agreement.proposerName} · ${agreement.kind === "give" ? "Give to" : "Buy from"}`}
+                          : `From ${agreement.proposerName} · ${agreement.category === "food" ? "Food" : agreement.kind === "give" ? "Give to" : "Buy from"}`}
+                        {agreement.category === "food" ? (
+                          <span className="category-pill category-food">Food</span>
+                        ) : null}
                       </span>
                       <h3>{agreementSentence(agreement, seatPlayerId, format)}</h3>
                       {agreement.note ? <p className="guest-inbox-note">“{agreement.note}”</p> : null}
@@ -171,7 +174,12 @@ export function InboxTab({
               return (
                 <div key={agreement.id} className={`guest-inbox-row ${expired ? "is-expired" : ""}`}>
                   <div>
-                    <strong>{agreementSentence(agreement, seatPlayerId, format)}</strong>
+                    <strong>
+                      {agreementSentence(agreement, seatPlayerId, format)}
+                      {agreement.category === "food" ? (
+                        <> <span className="category-pill category-food">Food</span></>
+                      ) : null}
+                    </strong>
                     <span className="muted">
                       {expired ? "Expired · nobody answered in time" : `${waitingOnLine(agreement)} · ${agreementTime(agreement.createdAt)}`}
                     </span>
@@ -232,7 +240,12 @@ export function InboxTab({
                     <Check size={12} strokeWidth={3} />
                   </span>
                   <span className="spectator-feed-text">
-                    <span>{agreementSentence(agreement, seatPlayerId, format)}</span>
+                    <span>
+                      {agreementSentence(agreement, seatPlayerId, format)}
+                      {agreement.category === "food" ? (
+                        <> <span className="category-pill category-food">Food</span></>
+                      ) : null}
+                    </span>
                     <span className="muted">
                       {confirmedLine(agreement, seatPlayerId)} · {agreementTime(agreement.decidedAt ?? agreement.createdAt)}
                     </span>

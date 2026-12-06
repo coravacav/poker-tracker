@@ -85,6 +85,8 @@ export function ChipsTab({
   const formatCurrency = useFormatCurrency();
   const others = players.filter((player) => player.id !== me.id);
   const [kind, setKind] = useState<AgreementKind>(initialDraft?.kind ?? "bank");
+  const [isFood, setIsFood] = useState(initialDraft?.category === "food");
+  const [noteInput, setNoteInput] = useState(initialDraft?.note ?? "");
   const [counterpartyId, setCounterpartyId] = useState<string | null>(initialDraft?.counterpartyPlayerId ?? null);
   const [witnessId, setWitnessId] = useState<string | null>(initialDraft?.witnessPlayerId ?? null);
   const [amountInput, setAmountInput] = useState(() => amountInputFor(initialDraft));
@@ -98,9 +100,14 @@ export function ChipsTab({
     if (focusOnMount.current) headingRef.current?.focus();
   }, []);
 
+  const foodActive = kind !== "bank" && isFood;
+  const trimmedNote = foodActive ? noteInput.trim() : "";
+
   const draft: ChipsDraft = {
     kind,
     amountInput,
+    ...(foodActive ? { category: "food" as const } : {}),
+    ...(foodActive && noteInput ? { note: noteInput } : {}),
     ...(counterpartyId ? { counterpartyPlayerId: counterpartyId } : {}),
     ...(witnessId ? { witnessPlayerId: witnessId } : {}),
     ...(resendOf ? { resendOf } : {})
@@ -136,9 +143,13 @@ export function ChipsTab({
       ? `You buy ${amount} in chips from the bank.`
       : !counterparty
         ? "Pick who."
-        : kind === "give"
-          ? `You give ${counterparty.name} ${amount} in chips. ${settleUpLine(counterparty, self, me.id)}`
-          : `You get ${amount} in chips from ${counterparty.name}. ${settleUpLine(self, counterparty, me.id)}`;
+        : foodActive
+          ? kind === "give"
+            ? `You paid ${amount} for ${counterparty.name}'s food. ${settleUpLine(counterparty, self, me.id, "food")}`
+            : `${counterparty.name} paid ${amount} for your food. ${settleUpLine(self, counterparty, me.id, "food")}`
+          : kind === "give"
+            ? `You give ${counterparty.name} ${amount} in chips. ${settleUpLine(counterparty, self, me.id)}`
+            : `You get ${amount} in chips from ${counterparty.name}. ${settleUpLine(self, counterparty, me.id)}`;
   const sendLabel = kind === "bank"
     ? witness ? `Ask ${witness.name} to confirm` : "Ask for a witness"
     : counterparty ? `Send to ${counterparty.name} to confirm` : "Send to confirm";
@@ -157,6 +168,8 @@ export function ChipsTab({
     const proposal: AgreementProposal = {
       kind,
       amountCents,
+      ...(foodActive ? { category: "food" as const } : {}),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
       ...(kind === "bank"
         ? witness ? { witnessPlayerId: witness.id } : {}
         : { counterpartyPlayerId: counterparty!.id })
@@ -167,6 +180,8 @@ export function ChipsTab({
       {
         kind,
         amountCents,
+        ...(foodActive ? { category: "food" as const } : {}),
+        ...(trimmedNote ? { note: trimmedNote } : {}),
         ...(proposal.counterpartyPlayerId ? { counterpartyPlayerId: proposal.counterpartyPlayerId } : {}),
         ...(proposal.witnessPlayerId ? { witnessPlayerId: proposal.witnessPlayerId } : {}),
         ...(resendOf ? { resendOf } : {})
@@ -213,7 +228,15 @@ export function ChipsTab({
         </>
       ) : (
         <>
-          <h2 id="chips-who" ref={headingRef} tabIndex={-1}>{kind === "give" ? "Give to who?" : "Buy from who?"}</h2>
+          <h2 id="chips-who" ref={headingRef} tabIndex={-1}>
+            {foodActive
+              ? kind === "give"
+                ? "Paid food for who?"
+                : "Who paid for your food?"
+              : kind === "give"
+                ? "Give to who?"
+                : "Buy from who?"}
+          </h2>
           {others.length === 0 ? (
             <p className="muted">Nobody else is at the table yet.</p>
           ) : (
@@ -293,7 +316,40 @@ export function ChipsTab({
         {kind === "bank" ? amountSection : whoSection}
         {kind === "bank" ? whoSection : amountSection}
 
-        <p className="guest-chips-summary" aria-live="polite">{summary}</p>
+        {kind !== "bank" ? (
+          <div className="guest-food-option">
+            <label className={`food-category-toggle ${foodActive ? "is-checked" : ""}`}>
+              <input
+                type="checkbox"
+                checked={isFood}
+                onChange={(event) => setIsFood(event.currentTarget.checked)}
+              />
+              <span>
+                <span>Food / non-poker expense</span>
+                <small>Counts at settle-up, hidden from mid-game totals</small>
+              </span>
+            </label>
+            {foodActive ? (
+              <label className="guest-food-note">
+                <span className="sr-only">Note</span>
+                <input
+                  aria-label="Food note"
+                  maxLength={200}
+                  placeholder="Note (optional): pizza, drinks…"
+                  value={noteInput}
+                  onChange={(event) => setNoteInput(event.currentTarget.value)}
+                />
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+
+        <p className={`guest-chips-summary ${foodActive ? "is-food" : ""}`} aria-live="polite">
+          {summary}
+          {foodActive && amount && counterparty ? (
+            <small className="guest-chips-summary-sub">Hidden from mid-game totals — included at settle-up.</small>
+          ) : null}
+        </p>
 
         <div className="guest-chips-send">
           <button className="primary-button" type="button" disabled={!ready || sending} onClick={() => void send()}>

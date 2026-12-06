@@ -3,7 +3,9 @@ import {
   buildPlayerSummaries,
   calculateBankSummary,
   calculateLedgerImbalanceCents,
-  firstTransactionAtMs
+  firstTransactionAtMs,
+  isFoodTransaction,
+  playerChipMoves
 } from "../domain/ledger";
 import type { Player, Transaction } from "../domain/pokerTypes";
 
@@ -176,5 +178,57 @@ describe("ledger", () => {
         at("first", "2026-05-09T23:30:00.000Z")
       ])
     ).toBe(Date.parse("2026-05-09T23:30:00.000Z"));
+  });
+
+  it("excludes food transfers from mid-game totals and chip moves while including them in final totals", () => {
+    const transactions: Transaction[] = [
+      {
+        id: "buy-alex",
+        type: "bank_buy_in",
+        createdAt: "2026-05-10T00:00:00.000Z",
+        amountCents: 4000,
+        toPlayerId: "alex"
+      },
+      {
+        id: "buy-blair",
+        type: "bank_buy_in",
+        createdAt: "2026-05-10T00:00:00.000Z",
+        amountCents: 4000,
+        toPlayerId: "blair"
+      },
+      {
+        id: "pizza-transfer",
+        type: "player_gave",
+        category: "food",
+        createdAt: "2026-05-10T00:01:00.000Z",
+        amountCents: 1500,
+        fromPlayerId: "alex",
+        toPlayerId: "blair",
+        note: "Pizza"
+      },
+      {
+        id: "drink-owes",
+        type: "player_owes",
+        createdAt: "2026-05-10T00:02:00.000Z",
+        amountCents: 500,
+        fromPlayerId: "blair",
+        toPlayerId: "alex"
+      }
+    ];
+
+    expect(isFoodTransaction(transactions[0])).toBe(false);
+    expect(isFoodTransaction(transactions[2])).toBe(true);
+    expect(isFoodTransaction(transactions[3])).toBe(true);
+
+    const midGame = buildPlayerSummaries(players, transactions, { excludeFood: true });
+    expect(midGame.find((summary) => summary.playerId === "alex")?.netCents).toBe(-4000);
+    expect(midGame.find((summary) => summary.playerId === "blair")?.netCents).toBe(-4000);
+
+    const finalTotals = buildPlayerSummaries(players, transactions);
+    expect(finalTotals.find((summary) => summary.playerId === "alex")?.netCents).toBe(-2000);
+    expect(finalTotals.find((summary) => summary.playerId === "blair")?.netCents).toBe(-6000);
+
+    expect(playerChipMoves("alex", transactions)).toEqual([{ kind: "bank", amountCents: 4000 }]);
+    expect(playerChipMoves("blair", transactions)).toEqual([{ kind: "bank", amountCents: 4000 }]);
   });
 });

@@ -427,6 +427,21 @@
 }
 
 .category-food {
-  color: var(--green);
-  background: var(--green-soft);
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.category-pill-toggle {
+  gap: 4px;
+  border: 1px dashed currentColor;
+  cursor: pointer;
+}
+
+.category-pill-toggle:hover {
+  filter: brightness(0.96);
+}
+
+.category-pill-swap {
+  font-size: 0.72rem;
+  opacity: 0.8;
 }

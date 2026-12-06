@@ -82,6 +82,7 @@ async function propose(
   guest: keyof typeof secrets,
   proposal: {
     kind: "give" | "buy" | "bank";
+    category?: "poker" | "food";
     amountCents?: number;
     counterpartyPlayerId?: string;
     witnessPlayerId?: string;
@@ -951,5 +952,68 @@ describe("peer agreements: host controls", () => {
     await test.mutation(api.rooms.setPeerConfirm, { publicId, hostSecret, controllerId, on: false });
     expect((await hostView(test)).needsHost.bounced.map((agreement) => agreement.id)).toEqual([agreementId]);
     expect(await hostResolve(test, agreementId, "record")).toEqual({ status: "recorded", reason: null });
+  });
+
+  it("supports food-categorized peer transfers and host recategorization with audit trail", async () => {
+    const { test, seats } = await createRoom();
+    // Bank buy-in cannot be categorized as food.
+    await expect(
+      propose(test, "maya", { kind: "bank", category: "food", amountCents: 2000 })
+    ).rejects.toThrow(/Bank buy-ins cannot be categorized as food/);
+
+    // Guest proposes a food transfer with a note.
+    const foodId = await propose(test, "maya", {
+      kind: "give",
+      category: "food",
+      counterpartyPlayerId: seats.jon,
+      amountCents: 1500,
+      note: "Pizza"
+    });
+    const jonInbox = (await guestView(test, "jon")).agreements.needsMe;
+    expect(jonInbox).toMatchObject([
+      { id: foodId, kind: "give", category: "food", amountCents: 1500, note: "Pizza" }
+    ]);
+
+    // Jon confirms -> recorded as player_gave with category "food".
+    expect(await confirm(test, "jon", foodId)).toEqual({ status: "recorded", reason: null });
+    const afterConfirm = await hostView(test);
+    const state = afterConfirm.state as GameState;
+    const recorded = agreedEntries(state)[0]!;
+    expect(recorded).toMatchObject({
+      type: "player_gave",
+      category: "food",
+      fromPlayerId: seats.maya,
+      toPlayerId: seats.jon,
+      amountCents: 1500,
+      note: "Pizza"
+    });
+
+    // Mid-game summaries exclude food; final settlement summaries include it.
+    const midGame = getSummaryByPlayerId(buildPlayerSummaries(state.players, state.transactions, { excludeFood: true }));
+    expect(midGame.get(seats.maya)!.netCents).toBe(0);
+    expect(midGame.get(seats.jon)!.netCents).toBe(0);
+    const finalSummaries = getSummaryByPlayerId(buildPlayerSummaries(state.players, state.transactions));
+    expect(finalSummaries.get(seats.maya)!.netCents).toBe(1500);
+    expect(finalSummaries.get(seats.jon)!.netCents).toBe(-1500);
+
+    // Table owner can recategorize a past purchase back to poker via rebaseable host action.
+    const recat = await test.mutation(api.rooms.applyAction, {
+      publicId,
+      hostSecret,
+      controllerId,
+      expectedVersion: afterConfirm.version,
+      clientActionId: requestId(),
+      action: {
+        type: "set_transaction_category",
+        transactionId: recorded.id,
+        category: "poker"
+      }
+    });
+    const updatedState = recat.state as GameState;
+    expect(updatedState.transactions.find((entry) => entry.id === recorded.id)?.category).toBe("poker");
+    expect(recat.activity.events[0]).toMatchObject({
+      actionType: "set_transaction_category",
+      kind: "correction"
+    });
   });
 });

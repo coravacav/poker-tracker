@@ -9,6 +9,7 @@ import type {
   PlayerId,
   PlayerLedgerSummary,
   Transaction,
+  TransactionCategory,
   TransactionType
 } from "../domain/pokerTypes";
 import { validateTransaction } from "../domain/validation";
@@ -70,6 +71,7 @@ export function TransactionForm({
   );
   const [amountInput, setAmountInput] = useState(centsToInputValue(defaultBuyInCents));
   const [note, setNote] = useState("");
+  const [category, setCategory] = useState<TransactionCategory>("poker");
   const [bankDirection, setBankDirection] = useState<BankDirection>("incoming");
   const [error, setError] = useState<string | null>(null);
   const [chipCounts, setChipCounts] = useState<Record<string, string>>({});
@@ -163,7 +165,7 @@ export function TransactionForm({
     if (type === "player_gave" || type === "player_owes") {
       transaction.fromPlayerId = fromPlayerId;
       transaction.toPlayerId = toPlayerId;
-      transaction.category = type === "player_owes" ? "food" : "poker";
+      transaction.category = category;
     }
 
     if (type === "covered_buy_in") {
@@ -184,6 +186,7 @@ export function TransactionForm({
     if (onAddTransaction(transaction)) {
       setError(null);
       setNote("");
+      setCategory(type === "player_owes" ? "food" : "poker");
       setAmountInput(centsToInputValue(defaultBuyInCents));
       setChipCounts({});
     }
@@ -198,9 +201,12 @@ export function TransactionForm({
             <select
               disabled={readOnly}
               value={type}
-              onChange={(event) =>
-                setType(event.currentTarget.value as TransactionEntryType)
-              }
+              onChange={(event) => {
+                const nextType = event.currentTarget.value as TransactionEntryType;
+                setType(nextType);
+                if (nextType === "player_owes") setCategory("food");
+                else if (nextType === "player_gave") setCategory("poker");
+              }}
             >
               {Object.entries(transactionLabels).map(([value, label]) => (
                 value === "final_chip_count" && !allowFinalCashOut ? null :
@@ -342,6 +348,21 @@ export function TransactionForm({
           <p className="muted">
             Records a during-game payout. Record the player&apos;s final chip count in Cash Out mode.
           </p>
+        ) : null}
+
+        {isPlayerTransaction ? (
+          <label className={`food-category-toggle ${category === "food" ? "is-checked" : ""}`}>
+            <input
+              type="checkbox"
+              disabled={readOnly}
+              checked={category === "food"}
+              onChange={(event) => setCategory(event.currentTarget.checked ? "food" : "poker")}
+            />
+            <span>
+              <span>Food / non-poker expense</span>
+              <small>Counts at settle-up, hidden from mid-game totals</small>
+            </span>
+          </label>
         ) : null}
 
         <div className="quick-amounts">

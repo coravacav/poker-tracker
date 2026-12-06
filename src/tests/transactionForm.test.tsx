@@ -247,4 +247,36 @@ describe("TransactionForm", () => {
       ]
     }));
   });
+
+  it("lets a player_gave transfer be marked as food via the subtle checkbox", () => {
+    const onAddTransaction = vi.fn(() => true);
+    render(
+      <TransactionForm
+        defaultBuyInCents={2000}
+        onAddTransaction={onAddTransaction}
+        players={players}
+        readOnly={false}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "player_gave" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "p2" } });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "15" } });
+    const foodCheckbox = screen.getByRole("checkbox", { name: /Food \/ non-poker expense/ });
+    expect(foodCheckbox).not.toBeChecked();
+
+    fireEvent.click(foodCheckbox);
+    expect(foodCheckbox).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Add transaction" }));
+
+    expect(onAddTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "player_gave",
+        fromPlayerId: "p1",
+        toPlayerId: "p2",
+        amountCents: 1500,
+        category: "food"
+      })
+    );
+  });
 });

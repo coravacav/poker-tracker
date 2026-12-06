@@ -174,4 +174,70 @@ describe("TransactionTable chip breakdown", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "void_transaction", transactionId: "buy", reason: "Typo" });
     expect(dialog).not.toBeInTheDocument();
   });
+
+  it("lets the table owner recategorize past transfers between poker and food, but hides it for guests", () => {
+    const dispatch = vi.fn();
+    const transactions = [
+      {
+        id: "gift",
+        type: "player_gave" as const,
+        createdAt: "2026-01-01T00:00:00Z",
+        amountCents: 1500,
+        fromPlayerId: "alex",
+        toPlayerId: "blair",
+        category: "poker" as const
+      },
+      {
+        id: "pizza",
+        type: "player_gave" as const,
+        createdAt: "2026-01-01T01:00:00Z",
+        amountCents: 2000,
+        fromPlayerId: "blair",
+        toPlayerId: "alex",
+        category: "food" as const
+      }
+    ];
+    const tablePlayers = [
+      { id: "alex", name: "Alex", seatIndex: 0, isActive: true },
+      { id: "blair", name: "Blair", seatIndex: 1, isActive: true }
+    ];
+
+    const { rerender } = render(
+      <TransactionTable
+        dispatch={dispatch}
+        players={tablePlayers}
+        readOnly={false}
+        transactions={transactions}
+        variant="compact"
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark food" }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "set_transaction_category",
+      transactionId: "gift",
+      category: "food"
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Change category from Food to Poker" }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "set_transaction_category",
+      transactionId: "pizza",
+      category: "poker"
+    });
+
+    // Guests (hideActions) see static pills only and cannot recategorize.
+    rerender(
+      <TransactionTable
+        dispatch={dispatch}
+        hideActions
+        players={tablePlayers}
+        readOnly
+        transactions={transactions}
+        variant="compact"
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Mark food" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Change category/ })).not.toBeInTheDocument();
+  });
 });

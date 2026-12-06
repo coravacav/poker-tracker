@@ -96,6 +96,7 @@ export const agreementResultValidator = v.object({
 export const agreementViewValidator = v.object({
   id: v.id("roomAgreements"),
   kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+  category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
   amountCents: v.number(),
   note: v.union(v.string(), v.null()),
   proposerPlayerId: v.string(),

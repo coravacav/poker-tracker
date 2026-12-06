@@ -558,3 +558,77 @@ describe("settle-up wording", () => {
     );
   });
 });
+
+describe("food transfers on guest mobile", () => {
+  it("shows a subtle food checkbox on Give/Buy (not Buy in) and sends category + note", async () => {
+    const onSend = vi.fn(async () => true);
+    render(
+      <ChipsTab
+        me={maya}
+        players={players}
+        summaryByPlayerId={new Map()}
+        seats={seats}
+        defaultBuyInCents={2000}
+        ended={false}
+        notice={null}
+        requestIds={createChipsRequestIds()}
+        onSend={onSend}
+        onAskHost={vi.fn()}
+      />
+    );
+
+    // Not shown on Buy in.
+    expect(screen.queryByRole("checkbox", { name: /Food \/ non-poker expense/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Give to" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Jon/ }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "15" } });
+
+    const foodToggle = screen.getByRole("checkbox", { name: /Food \/ non-poker expense/ });
+    expect(foodToggle).not.toBeChecked();
+    expect(screen.queryByLabelText("Food note")).not.toBeInTheDocument();
+
+    fireEvent.click(foodToggle);
+    expect(foodToggle).toBeChecked();
+    expect(screen.getByRole("heading", { name: "Paid food for who?" })).toBeInTheDocument();
+    expect(screen.getByText(/You paid \$15 for Jon's food\./)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Food note"), { target: { value: "Pizza" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send to Jon to confirm" }));
+    });
+
+    expect(onSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "give",
+        category: "food",
+        counterpartyPlayerId: jon.id,
+        amountCents: 1500,
+        note: "Pizza"
+      }),
+      expect.objectContaining({
+        kind: "give",
+        category: "food",
+        note: "Pizza"
+      })
+    );
+  });
+
+  it("displays food wording and a Food pill in Inbox", () => {
+    renderInbox({
+      needsMe: [
+        agreement({
+          kind: "give",
+          category: "food",
+          amountCents: 1500,
+          note: "Pizza"
+        })
+      ]
+    });
+
+    const card = screen.getByRole("article", { name: "Jon paid $15 for your food" });
+    expect(within(card).getByText("Food")).toBeInTheDocument();
+    expect(within(card).getByText("“Pizza”")).toBeInTheDocument();
+    expect(within(card).getByText(/You'll pay for it at settle-up\./)).toBeInTheDocument();
+  });
+});

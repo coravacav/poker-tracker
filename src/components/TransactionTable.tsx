@@ -447,10 +447,69 @@ export function TransactionTable({
     ) : null;
   }
 
+  function toggleCategory(transaction: Transaction) {
+    if (hideActions || readOnly || !!transaction.voidedAt || !hasPlayerCategory(transaction)) {
+      return;
+    }
+    const nextCategory: TransactionCategory = playerCategory(transaction) === "food" ? "poker" : "food";
+    dispatch({
+      type: "set_transaction_category",
+      transactionId: transaction.id,
+      category: nextCategory
+    });
+  }
+
+  function renderCategoryBadge(transaction: Transaction) {
+    if (!hasPlayerCategory(transaction)) return null;
+    const category = playerCategory(transaction);
+    const nextLabel = category === "food" ? "Poker" : "Food";
+    const canRecategorize = !hideActions && !readOnly && !transaction.voidedAt;
+    if (!canRecategorize) {
+      return (
+        <span className={`category-pill category-${category}`}>
+          {categoryLabels[category]}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className={`category-pill category-${category} category-pill-toggle`}
+        aria-label={`Change category from ${categoryLabels[category]} to ${nextLabel}`}
+        title={`Switch to ${nextLabel}`}
+        onClick={() => toggleCategory(transaction)}
+      >
+        {categoryLabels[category]} <span className="category-pill-swap" aria-hidden="true">⇄</span>
+      </button>
+    );
+  }
+
   function renderActions(transaction: Transaction) {
     if (hideActions) return null;
+    const canCategorize = hasPlayerCategory(transaction);
+    const nextCategory = canCategorize
+      ? playerCategory(transaction) === "food"
+        ? "poker"
+        : "food"
+      : null;
     return (
       <div className="table-actions">
+        {nextCategory ? (
+          <button
+            className="text-button audit-action"
+            type="button"
+            aria-label={`Mark ${nextCategory}`}
+            disabled={readOnly || !!transaction.voidedAt}
+            title={
+              nextCategory === "food"
+                ? "Mark as Food (hidden from mid-game totals, counts at settle-up)"
+                : "Mark as Poker (counts in mid-game totals and at settle-up)"
+            }
+            onClick={() => toggleCategory(transaction)}
+          >
+            {nextCategory === "food" ? "Mark food" : "Mark poker"}
+          </button>
+        ) : null}
         <button
           className="text-button audit-action"
           type="button"
@@ -502,7 +561,7 @@ export function TransactionTable({
                   <span>{toLabel(transaction)}</span>
                 </div>
                 <div className="audit-card-meta">
-                  {hasPlayerCategory(transaction) ? <span className={`category-pill category-${playerCategory(transaction)}`}>{categoryLabels[playerCategory(transaction)]}</span> : null}
+                  {renderCategoryBadge(transaction)}
                   {coverageLabel(transaction) ? <span className="category-pill category-poker">{coverageLabel(transaction)}</span> : null}
                   <span>{transaction.voidedAt ? "Voided" : "Active"}</span>
                   {confirmedLabel(transaction) ? <span>{confirmedLabel(transaction)}</span> : null}
@@ -564,7 +623,7 @@ export function TransactionTable({
                     <td>{toLabel(transaction)}</td>
                     <td>
                       {hasPlayerCategory(transaction) ? (
-                        <span className={`category-pill category-${playerCategory(transaction)}`}>{categoryLabels[playerCategory(transaction)]}</span>
+                        renderCategoryBadge(transaction)
                       ) : coverageLabel(transaction) ? (
                         <span className="category-pill category-poker">{coverageLabel(transaction)}</span>
                       ) : ""}

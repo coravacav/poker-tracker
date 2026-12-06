@@ -685,6 +685,9 @@ export function HostSharingControls({
                               <article key={request.id} className="guest-request-item">
                                 <div>
                                   <strong>{request.displayName ?? "Guest"}</strong>
+                                  {request.transaction.category === "food" ? (
+                                    <span className="category-pill category-food">Food</span>
+                                  ) : null}
                                   <span>
                                     {request.transaction.type.replace(/_/g, " ")} · {formatCurrency(request.transaction.amountCents)}
                                   </span>

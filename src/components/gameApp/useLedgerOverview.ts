@@ -31,6 +31,29 @@ export function useLedgerOverview(state: GameState) {
     [playerSummaries]
   );
 
+  // Mid-game totals exclude food transfers so chip counts and in-for amounts stay poker-only.
+  const midGameSummaries = useMemo(
+    () => buildPlayerSummaries(state.players, state.transactions, { excludeFood: true }),
+    [state.players, state.transactions]
+  );
+
+  const midGameSummaryByPlayerId = useMemo(
+    () => getSummaryByPlayerId(midGameSummaries),
+    [midGameSummaries]
+  );
+
+  const foodNetByPlayerId = useMemo(() => {
+    const foodByPlayer = new Map<string, number>();
+    for (const summary of playerSummaries) {
+      const pokerNet = midGameSummaryByPlayerId.get(summary.playerId)?.netCents ?? 0;
+      const foodNet = summary.netCents - pokerNet;
+      if (foodNet !== 0) {
+        foodByPlayer.set(summary.playerId, foodNet);
+      }
+    }
+    return foodByPlayer;
+  }, [midGameSummaryByPlayerId, playerSummaries]);
+
   const bankSummary = useMemo(
     () => calculateBankSummary(state.transactions),
     [state.transactions]
@@ -77,6 +100,9 @@ export function useLedgerOverview(state: GameState) {
     activePlayers,
     playerSummaries,
     summaryByPlayerId,
+    midGameSummaries,
+    midGameSummaryByPlayerId,
+    foodNetByPlayerId,
     bankSummary,
     settlementSummaries,
     imbalanceCents,

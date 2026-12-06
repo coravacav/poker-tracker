@@ -129,8 +129,10 @@ export function GameApp({
   const [peerNotice, setPeerNotice] = useState<string | null>(null);
   const {
     activePlayers,
-    playerSummaries,
     summaryByPlayerId,
+    midGameSummaries,
+    midGameSummaryByPlayerId,
+    foodNetByPlayerId,
     bankSummary,
     settlementSummaries,
     imbalanceCents,
@@ -281,7 +283,7 @@ export function GameApp({
               inputReadOnly={cashOutInputReadOnly}
               players={activePlayers}
               readOnly={readOnly}
-              summaries={playerSummaries}
+              summaries={midGameSummaries}
               transactions={state.transactions}
             />
           </LazyBoundary>
@@ -294,7 +296,7 @@ export function GameApp({
               key={chipsDraft?.key ?? 0}
               me={peer.me}
               players={activePlayers}
-              summaryByPlayerId={summaryByPlayerId}
+              summaryByPlayerId={midGameSummaryByPlayerId}
               seats={peer.seats}
               defaultBuyInCents={state.settings.defaultBuyInCents}
               ended={peer.ended}
@@ -326,6 +328,8 @@ export function GameApp({
                     kind: agreement.kind,
                     amountCents: agreement.amountCents,
                     resendOf: agreement.id,
+                    ...(agreement.category === "food" ? { category: "food" as const } : {}),
+                    ...(agreement.note ? { note: agreement.note } : {}),
                     ...(agreement.counterpartyPlayerId ? { counterpartyPlayerId: agreement.counterpartyPlayerId } : {}),
                     ...(agreement.witnessPlayerId ? { witnessPlayerId: agreement.witnessPlayerId } : {})
                   },
@@ -398,7 +402,7 @@ export function GameApp({
               bankSummary={bankSummary}
               cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
               imbalanceCents={imbalanceCents}
-              summaryByPlayerId={summaryByPlayerId}
+              summaryByPlayerId={midGameSummaryByPlayerId}
               settleAvailable={settleAvailable}
               waitingOnMe={inboxCount}
               events={sharedActivity?.events ?? []}
@@ -430,7 +434,7 @@ export function GameApp({
               bankSummary={bankSummary}
               cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
               imbalanceCents={imbalanceCents}
-              summaryByPlayerId={summaryByPlayerId}
+              summaryByPlayerId={midGameSummaryByPlayerId}
               repeatableTransaction={repeatableTransaction}
               addTransaction={addTransaction}
               addDefaultBuyInToAll={addDefaultBuyInToAll}
@@ -452,6 +456,7 @@ export function GameApp({
               cashOutOverview={cashOutOverview}
               settlementReady={settlementReady}
               settlementSummaries={settlementSummaries}
+              foodNetByPlayerId={foodNetByPlayerId}
               addTransaction={addTransaction}
               setNotice={setNotice}
               setAuditDrawerOpen={setAuditDrawerOpen}
@@ -468,7 +473,7 @@ export function GameApp({
             readOnly={readOnly}
             activePlayers={activePlayers}
             bankSummary={bankSummary}
-            summaryByPlayerId={summaryByPlayerId}
+            summaryByPlayerId={midGameSummaryByPlayerId}
             addTransaction={addTransaction}
             onSubmitGuestTransaction={onSubmitGuestTransaction}
             setTransactionDrawerOpen={setTransactionDrawerOpen}

@@ -44,6 +44,7 @@ const HOSTED_ACTION_TYPES = new Set<GameAction["type"]>([
   "replace_cash_out",
   "flip_transaction",
   "void_transaction",
+  "set_transaction_category",
   "undo_recent_transaction",
   "pin_settlement_payment",
   "set_settlement_pin_status",
@@ -74,6 +75,7 @@ const REBASEABLE_HOSTED_ACTION_TYPES = new Set<GameAction["type"]>([
   "replace_cash_out",
   "flip_transaction",
   "void_transaction",
+  "set_transaction_category",
   "unpin_settlement_payment",
   "clear_settlement_pins"
   // Left out on purpose: set_currency, rename_player, record_cash_out,

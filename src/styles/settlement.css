@@ -183,6 +183,17 @@
   min-width: 0;
 }
 
+.settlement-player-label {
+  display: grid;
+  gap: 1px;
+}
+
+.settlement-player-breakdown {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
 .cover-debt-button {
   min-height: 40px;
   padding: 4px 7px;

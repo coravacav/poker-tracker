@@ -219,6 +219,8 @@ export default defineSchema({
   roomAgreements: defineTable({
     roomId: v.id("rooms"),
     kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+    // Optional transfer category ("food" for food/non-poker expenses; absent means "poker").
+    category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
     amountCents: v.number(),
     note: v.optional(v.string()),
     proposerGuestId: v.id("roomGuests"),

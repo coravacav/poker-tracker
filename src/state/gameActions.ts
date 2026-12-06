@@ -8,6 +8,7 @@ import type {
   SettlementPin,
   SettlementPinStatus,
   Transaction,
+  TransactionCategory,
   TransactionId
 } from "../domain/pokerTypes";
 import type { RecentTransactionAction } from "../domain/recentTransactionAction";
@@ -67,6 +68,12 @@ export type GameAction =
     }
   | { type: "flip_transaction"; transactionId: TransactionId }
   | { type: "void_transaction"; transactionId: TransactionId; reason: string }
+  /** Recategorizes an active player transfer between poker and food without changing amounts. */
+  | {
+      type: "set_transaction_category";
+      transactionId: TransactionId;
+      category: TransactionCategory;
+    }
   | {
       type: "undo_recent_transaction";
       action: RecentTransactionAction;
@@ -116,6 +123,7 @@ export type TransactionAction = Extract<
       | "add_transactions"
       | "flip_transaction"
       | "void_transaction"
+      | "set_transaction_category"
       | "undo_recent_transaction";
   }
 >;

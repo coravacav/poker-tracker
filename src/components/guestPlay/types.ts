@@ -1,4 +1,5 @@
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { TransactionCategory } from "../../domain/pokerTypes";
 import type {
   AgreementKind,
   AgreementProposal,
@@ -27,11 +28,14 @@ export type PeerGuestControls = {
 /** A Chips entry in progress: kept across tab switches, or started from Edit & resend. */
 export type ChipsDraft = {
   kind: AgreementKind;
+  category?: TransactionCategory;
   counterpartyPlayerId?: string;
   witnessPlayerId?: string;
   amountCents?: number;
   /** The amount as typed, kept while the tab is switched away. */
   amountInput?: string;
+  /** Optional note (shown when Food is checked). */
+  note?: string;
   /** The bounced entry this replaces, cleared once the new one is sent. */
   resendOf?: RoomAgreement["id"];
 };

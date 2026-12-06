@@ -1015,4 +1015,66 @@ describe("gameReducer", () => {
     });
     expect(next).toBe(state);
   });
+
+  it("recategorizes an active transfer between poker and food while preserving its metadata", () => {
+    let state = createDefaultGameState();
+    const [giver, receiver] = state.players;
+    state = gameReducer(state, {
+      type: "add_transaction",
+      transaction: {
+        id: "transfer",
+        type: "player_gave",
+        createdAt: "2026-05-10T00:00:00.000Z",
+        amountCents: 1500,
+        fromPlayerId: giver.id,
+        toPlayerId: receiver.id,
+        category: "poker",
+        proposedByPlayerId: giver.id,
+        confirmedByPlayerId: receiver.id,
+        agreementId: "agreement_1",
+        confirmedVia: "peer"
+      }
+    });
+
+    const toFood = gameReducer(state, {
+      type: "set_transaction_category",
+      transactionId: "transfer",
+      category: "food"
+    });
+    expect(toFood.transactions[0]).toMatchObject({
+      id: "transfer",
+      category: "food",
+      agreementId: "agreement_1",
+      confirmedByPlayerId: receiver.id
+    });
+    // Setting the same category is a no-op.
+    expect(
+      gameReducer(toFood, {
+        type: "set_transaction_category",
+        transactionId: "transfer",
+        category: "food"
+      })
+    ).toBe(toFood);
+
+    const backToPoker = gameReducer(toFood, {
+      type: "set_transaction_category",
+      transactionId: "transfer",
+      category: "poker"
+    });
+    expect(backToPoker.transactions[0].category).toBe("poker");
+
+    // Voided and non-transfer entries cannot be recategorized.
+    const voided = gameReducer(backToPoker, {
+      type: "void_transaction",
+      transactionId: "transfer",
+      reason: "Mistake"
+    });
+    expect(
+      gameReducer(voided, {
+        type: "set_transaction_category",
+        transactionId: "transfer",
+        category: "food"
+      })
+    ).toBe(voided);
+  });
 });

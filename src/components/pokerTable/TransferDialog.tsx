@@ -1,7 +1,13 @@
 import { X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { centsToInputValue, parseMoneyToCents } from "../../domain/money";
-import type { Player, PlayerId, PlayerLedgerSummary, Transaction } from "../../domain/pokerTypes";
+import type {
+  Player,
+  PlayerId,
+  PlayerLedgerSummary,
+  Transaction,
+  TransactionCategory
+} from "../../domain/pokerTypes";
 import { createId } from "../../state/seedGame";
 import { useFormatCurrency } from "../CurrencyContext";
 import { LedgerImpactPreview, TransferPreview } from "../TransferPreview";
@@ -14,6 +20,7 @@ export type TransferDraft = {
   toPlayerId: PlayerId;
   amountInput: string;
   note: string;
+  category?: TransactionCategory;
 };
 
 type TransferDialogProps = {
@@ -44,6 +51,10 @@ export function TransferDialog({
 }: TransferDialogProps) {
   const dialogRef = useDialogFocus<HTMLElement>(true, () => setTransferDraft(null));
   const formatCurrency = useFormatCurrency();
+
+  const effectiveCategory: TransactionCategory =
+    transferDraft.category ?? (transferDraft.mode === "player_owes" ? "food" : "poker");
+  const isFood = transferDraft.mode !== "cover_buy_in" && effectiveCategory === "food";
 
   function confirmTransfer() {
     if (!transferDraft) {
@@ -79,7 +90,7 @@ export function TransferDialog({
             amountCents,
             fromPlayerId: transferDraft.fromPlayerId,
             toPlayerId: transferDraft.toPlayerId,
-            category: transferDraft.mode === "player_owes" ? "food" : "poker",
+            category: effectiveCategory,
             note: transferDraft.note.trim() || undefined
           }
     );
@@ -158,7 +169,7 @@ export function TransferDialog({
             type="button"
             aria-pressed={transferDraft.mode === "player_gave"}
             onClick={() =>
-              setTransferDraft({ ...transferDraft, mode: "player_gave" })
+              setTransferDraft({ ...transferDraft, mode: "player_gave", category: "poker" })
             }
           >
             Player gave
@@ -167,7 +178,7 @@ export function TransferDialog({
             type="button"
             aria-pressed={transferDraft.mode === "player_owes"}
             onClick={() =>
-              setTransferDraft({ ...transferDraft, mode: "player_owes" })
+              setTransferDraft({ ...transferDraft, mode: "player_owes", category: "food" })
             }
           >
             Player owes
@@ -176,7 +187,7 @@ export function TransferDialog({
             type="button"
             aria-pressed={transferDraft.mode === "cover_buy_in"}
             onClick={() =>
-              setTransferDraft({ ...transferDraft, mode: "cover_buy_in" })
+              setTransferDraft({ ...transferDraft, mode: "cover_buy_in", category: undefined })
             }
           >
             Cover buy-in
@@ -308,6 +319,25 @@ export function TransferDialog({
             }
           />
         </div>
+
+        {transferDraft.mode !== "cover_buy_in" ? (
+          <label className={`food-category-toggle ${isFood ? "is-checked" : ""}`}>
+            <input
+              type="checkbox"
+              checked={isFood}
+              onChange={(event) =>
+                setTransferDraft({
+                  ...transferDraft,
+                  category: event.currentTarget.checked ? "food" : "poker"
+                })
+              }
+            />
+            <span>
+              <span>Food / non-poker expense</span>
+              <small>Counts at settle-up, hidden from mid-game totals</small>
+            </span>
+          </label>
+        ) : null}
 
         {transferError ? <div className="notice notice-warning">{transferError}</div> : null}
         <div className="modal-actions">

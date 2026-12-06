@@ -61,7 +61,8 @@ function SpectatorGame({
   const { state } = room;
   const {
     activePlayers,
-    summaryByPlayerId,
+    midGameSummaryByPlayerId,
+    foodNetByPlayerId,
     bankSummary,
     settlementSummaries,
     imbalanceCents,
@@ -133,6 +134,7 @@ function SpectatorGame({
                 settlementPins={state.settlementPins}
                 settlementReady={settlementReady}
                 summaries={settlementSummaries}
+                foodNetByPlayerId={foodNetByPlayerId}
               />
             </div>
           ) : (
@@ -151,7 +153,7 @@ function SpectatorGame({
                   readOnly
                   tableSeatPlacements={state.settings.tableSeatPlacements}
                   tableShape={state.settings.tableShape}
-                  summaryByPlayerId={summaryByPlayerId}
+                  summaryByPlayerId={midGameSummaryByPlayerId}
                 />
               </section>
               <aside className="play-rail spectator-rail" aria-label="Game details">

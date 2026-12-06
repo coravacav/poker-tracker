@@ -38,6 +38,8 @@ type SettlementPanelProps = {
   readOnly: boolean;
   settlementReady: boolean;
   summaries: PlayerLedgerSummary[];
+  /** Non-zero food net adjustments per player, shown subtly under the player's name. */
+  foodNetByPlayerId?: ReadonlyMap<string, number>;
   settlementPins?: SettlementPin[];
   onAddTransaction: (transaction: Transaction) => boolean;
   onSettlementPinAction?: (action: SettlementPinAction) => void;
@@ -54,6 +56,7 @@ export function SettlementPanel({
   readOnly,
   settlementReady,
   summaries,
+  foodNetByPlayerId,
   settlementPins = [],
   onAddTransaction,
   onSettlementPinAction
@@ -318,39 +321,52 @@ export function SettlementPanel({
         <div>
           <h3>Player Net</h3>
           <div className="settlement-list">
-            {sortedSummaries.map((summary) => (
-              <div className="settlement-line" key={summary.playerId}>
-                <span>{playerNameById(players, summary.playerId)}</span>
-                <strong
-                  className={
-                    summary.netCents > 0
-                      ? "positive"
-                      : summary.netCents < 0
-                        ? "negative"
-                        : "neutral"
-                  }
-                >
-                  {formatCurrency(summary.netCents, currencyCode)}
-                </strong>
-                {summary.netCents < 0 && !hideActions ? (
-                  <button
-                    className="text-button cover-debt-button"
-                    type="button"
-                    disabled={readOnly || !settlementReady}
-                    title={
-                      readOnly
-                        ? "Turn off read-only mode to cover debt"
-                        : settlementReady
-                          ? `Cover ${playerNameById(players, summary.playerId)}'s full debt`
-                          : "Complete all cash-outs and balance the chip pool before covering debt"
+            {sortedSummaries.map((summary) => {
+              const foodNet = foodNetByPlayerId?.get(summary.playerId) ?? 0;
+              const pokerNet = summary.netCents - foodNet;
+              const signed = (cents: number) =>
+                `${cents > 0 ? "+" : ""}${formatCurrency(cents, currencyCode)}`;
+              return (
+                <div className="settlement-line" key={summary.playerId}>
+                  <span className="settlement-player-label">
+                    <span>{playerNameById(players, summary.playerId)}</span>
+                    {foodNet !== 0 ? (
+                      <small className="settlement-player-breakdown">
+                        {signed(pokerNet)} poker · {signed(foodNet)} food
+                      </small>
+                    ) : null}
+                  </span>
+                  <strong
+                    className={
+                      summary.netCents > 0
+                        ? "positive"
+                        : summary.netCents < 0
+                          ? "negative"
+                          : "neutral"
                     }
-                    onClick={() => openDebtCoverage(summary.playerId)}
                   >
-                    Cover debt
-                  </button>
-                ) : null}
-              </div>
-            ))}
+                    {formatCurrency(summary.netCents, currencyCode)}
+                  </strong>
+                  {summary.netCents < 0 && !hideActions ? (
+                    <button
+                      className="text-button cover-debt-button"
+                      type="button"
+                      disabled={readOnly || !settlementReady}
+                      title={
+                        readOnly
+                          ? "Turn off read-only mode to cover debt"
+                          : settlementReady
+                            ? `Cover ${playerNameById(players, summary.playerId)}'s full debt`
+                            : "Complete all cash-outs and balance the chip pool before covering debt"
+                      }
+                      onClick={() => openDebtCoverage(summary.playerId)}
+                    >
+                      Cover debt
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

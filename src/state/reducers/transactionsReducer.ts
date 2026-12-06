@@ -1,3 +1,4 @@
+import { transactionCategory } from "../../domain/ledger";
 import {
   normalizeLegacyPlayerTransaction,
   normalizeLegacyPlayerTransactions
@@ -180,6 +181,33 @@ export function reduceTransactionAction(state: GameState, action: TransactionAct
             : transaction
         )
       };
+
+    case "set_transaction_category": {
+      if (action.category !== "poker" && action.category !== "food") {
+        return state;
+      }
+
+      const original = state.transactions.find(
+        (transaction) => transaction.id === action.transactionId
+      );
+      if (!original || original.voidedAt) {
+        return state;
+      }
+
+      const currentCategory = transactionCategory(original);
+      if (currentCategory === null || currentCategory === action.category) {
+        return state;
+      }
+
+      return {
+        ...state,
+        transactions: state.transactions.map((transaction) =>
+          transaction.id === original.id
+            ? { ...transaction, category: action.category }
+            : transaction
+        )
+      };
+    }
 
     case "undo_recent_transaction": {
       const requestedAtMs = Date.parse(action.requestedAt);

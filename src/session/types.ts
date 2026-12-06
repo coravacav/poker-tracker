@@ -1,4 +1,4 @@
-import type { GameState, Transaction } from "../domain/pokerTypes";
+import type { GameState, Transaction, TransactionCategory } from "../domain/pokerTypes";
 import type { GameAction } from "../state/gameReducer";
 import type { Id } from "../../convex/_generated/dataModel";
 
@@ -132,6 +132,8 @@ export type AgreementClosedReason =
 export type RoomAgreement = {
   id: Id<"roomAgreements">;
   kind: AgreementKind;
+  /** Optional transfer category; "food" for food/non-poker expenses, absent/poker otherwise. */
+  category?: TransactionCategory;
   amountCents: number;
   note: string | null;
   proposerPlayerId: string;
@@ -181,6 +183,8 @@ export type AgreementResult = { status: AgreementStatus; reason: AgreementClosed
 
 export type AgreementProposal = {
   kind: AgreementKind;
+  /** Optional transfer category for give/buy ("food" or "poker"). */
+  category?: TransactionCategory;
   amountCents: number;
   /** give/buy: the other player's seat. */
   counterpartyPlayerId?: string;

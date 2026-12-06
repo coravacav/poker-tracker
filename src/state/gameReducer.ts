@@ -35,6 +35,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "add_transactions":
     case "flip_transaction":
     case "void_transaction":
+    case "set_transaction_category":
     case "undo_recent_transaction":
       return reduceTransactionAction(state, action);
 

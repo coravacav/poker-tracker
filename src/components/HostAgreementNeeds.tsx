@@ -92,8 +92,10 @@ export function HostAgreementNeeds({
               <article key={agreement.id} className="host-needs-item" aria-label={agreementSentence(agreement, viewer, format)}>
                 <p>
                   <span className="host-needs-tag">{label}</span>
+                  {agreement.category === "food" ? <span className="category-pill category-food">Food</span> : null}{" "}
                   <strong>{agreementSentence(agreement, viewer, format)}</strong>
                   <span className="muted"> · {agreementTime(agreement.createdAt)}</span>
+                  {agreement.note ? <span className="muted host-needs-reason">“{agreement.note}”</span> : null}
                 </p>
                 <div className="host-needs-actions">
                   <button
@@ -159,6 +161,7 @@ export function HostAgreementNeeds({
               <article key={agreement.id} className="host-needs-item" aria-label={sentence}>
                 <p>
                   <span className="host-needs-tag is-waiting">{waitingOnLine(agreement)}</span>
+                  {agreement.category === "food" ? <span className="category-pill category-food">Food</span> : null}{" "}
                   <strong>{sentence}</strong>
                   <span className="muted"> · {agreementTime(agreement.createdAt)}</span>
                   {agreement.note ? <span className="muted host-needs-reason">“{agreement.note}”</span> : null}

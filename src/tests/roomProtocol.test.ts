@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyHostedAction, normalizeGameState, roomStateError } from "../session/roomProtocol";
+import {
+  applyHostedAction,
+  isRebaseableHostedAction,
+  normalizeGameState,
+  roomStateError
+} from "../session/roomProtocol";
 import { createDefaultGameState } from "../state/seedGame";
 
 describe("room transaction compatibility", () => {
@@ -182,5 +187,36 @@ describe("room protocol hardening", () => {
     expect(
       applyHostedAction(longNamed, { type: "set_default_buy_in", amountCents: 5000 }, nowIso, createId)
     ).toHaveProperty("state");
+  });
+
+  it("allows rebaseable recategorization of past transfers without bumping the schema version", () => {
+    const state = createDefaultGameState();
+    const [giver, receiver] = state.players;
+    const withTransfer = {
+      ...state,
+      transactions: [
+        {
+          id: "t1",
+          type: "player_gave" as const,
+          createdAt: nowIso,
+          amountCents: 1500,
+          fromPlayerId: giver.id,
+          toPlayerId: receiver.id,
+          category: "poker" as const
+        }
+      ]
+    };
+    const action = {
+      type: "set_transaction_category" as const,
+      transactionId: "t1",
+      category: "food" as const
+    };
+    expect(isRebaseableHostedAction(action)).toBe(true);
+    const result = applyHostedAction(withTransfer, action, nowIso, createId);
+    expect("state" in result).toBe(true);
+    if (!("state" in result)) return;
+    expect(result.state.schemaVersion).toBe(7);
+    expect(result.state.transactions[0].category).toBe("food");
+    expect(roomStateError(result.state)).toBeNull();
   });
 });
