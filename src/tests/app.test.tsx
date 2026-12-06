@@ -519,6 +519,14 @@ describe("App", () => {
     expect(within(dialog).getByRole("button", { name: "Record player gave" }))
       .toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Player owes" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("checkbox", { name: /Food \/ non-poker expense/ })
+    ).not.toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Player owes" }));
+    expect(
+      within(dialog).getByRole("checkbox", { name: /Food \/ non-poker expense/ })
+    ).not.toBeChecked();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cover buy-in" }));
     expect(within(dialog).getByLabelText("Covered by")).toBeInTheDocument();

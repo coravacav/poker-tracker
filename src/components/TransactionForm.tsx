@@ -186,7 +186,7 @@ export function TransactionForm({
     if (onAddTransaction(transaction)) {
       setError(null);
       setNote("");
-      setCategory(type === "player_owes" ? "food" : "poker");
+      setCategory("poker");
       setAmountInput(centsToInputValue(defaultBuyInCents));
       setChipCounts({});
     }
@@ -204,8 +204,7 @@ export function TransactionForm({
               onChange={(event) => {
                 const nextType = event.currentTarget.value as TransactionEntryType;
                 setType(nextType);
-                if (nextType === "player_owes") setCategory("food");
-                else if (nextType === "player_gave") setCategory("poker");
+                setCategory("poker");
               }}
             >
               {Object.entries(transactionLabels).map(([value, label]) => (

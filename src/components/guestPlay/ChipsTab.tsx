@@ -307,7 +307,15 @@ export function ChipsTab({
         ) : null}
         <div className="shape-segments guest-kind-segments" role="group" aria-label="Entry type">
           {kindOrder.map((option) => (
-            <button key={option} type="button" aria-pressed={kind === option} onClick={() => setKind(option)}>
+            <button
+              key={option}
+              type="button"
+              aria-pressed={kind === option}
+              onClick={() => {
+                setKind(option);
+                if (option === "bank") setIsFood(false);
+              }}
+            >
               {kindLabels[option]}
             </button>
           ))}

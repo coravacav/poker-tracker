@@ -119,6 +119,8 @@ describe("TransactionForm", () => {
     fireEvent.change(screen.getByLabelText("Type"), {
       target: { value: "player_owes" }
     });
+    const foodCheckbox = screen.getByRole("checkbox", { name: /Food \/ non-poker expense/ });
+    expect(foodCheckbox).not.toBeChecked();
     expect(screen.getByLabelText("Owes")).toHaveValue("p1");
     expect(screen.getByLabelText("Owed to")).toHaveValue("p1");
     fireEvent.change(screen.getByLabelText("Owed to"), { target: { value: "p2" } });
@@ -138,10 +140,11 @@ describe("TransactionForm", () => {
         type: "player_owes",
         fromPlayerId: "p1",
         toPlayerId: "p2",
-        category: "food",
+        category: "poker",
         amountCents: 1250
       })
     );
+    expect(foodCheckbox).not.toBeChecked();
   });
 
   it("records a covered buy-in and retires food creation", () => {
@@ -278,5 +281,6 @@ describe("TransactionForm", () => {
         category: "food"
       })
     );
+    expect(foodCheckbox).not.toBeChecked();
   });
 });

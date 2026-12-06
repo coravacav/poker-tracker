@@ -52,8 +52,7 @@ export function TransferDialog({
   const dialogRef = useDialogFocus<HTMLElement>(true, () => setTransferDraft(null));
   const formatCurrency = useFormatCurrency();
 
-  const effectiveCategory: TransactionCategory =
-    transferDraft.category ?? (transferDraft.mode === "player_owes" ? "food" : "poker");
+  const effectiveCategory: TransactionCategory = transferDraft.category ?? "poker";
   const isFood = transferDraft.mode !== "cover_buy_in" && effectiveCategory === "food";
 
   function confirmTransfer() {
@@ -178,7 +177,7 @@ export function TransferDialog({
             type="button"
             aria-pressed={transferDraft.mode === "player_owes"}
             onClick={() =>
-              setTransferDraft({ ...transferDraft, mode: "player_owes", category: "food" })
+              setTransferDraft({ ...transferDraft, mode: "player_owes", category: "poker" })
             }
           >
             Player owes
