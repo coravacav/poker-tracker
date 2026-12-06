@@ -261,8 +261,13 @@ describe("the host's own phone", () => {
     // Only someone with a phone can see it.
     await expect(propose(test, "phone", { kind: "bank", witnessPlayerId: seats.priya })).rejects.toThrow(/Priya has no phone/);
 
-    // And a give from the phone goes to the other player like anyone's.
+    // And a give from the phone goes to the other player like anyone's: visible in waiting,
+    // and the host screen still cannot confirm the host's own proposal.
     const give = await propose(test, "phone", { kind: "give", counterpartyPlayerId: seats.jon });
+    expect((await hostView(test)).needsHost.waiting.map((entry) => entry.id)).toContain(give);
+    await expect(
+      test.mutation(api.rooms.hostConfirmAgreement, { publicId, hostSecret, controllerId, agreementId: give, answer: "confirm" })
+    ).rejects.toThrow(/own entry/);
     expect(await confirm(test, "jon", give)).toMatchObject({ status: "recorded" });
   });
 });

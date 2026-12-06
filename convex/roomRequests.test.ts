@@ -170,7 +170,7 @@ describe("guest transaction requests", () => {
         transaction: buyIn("player_missing")
       })
     ).rejects.toThrow();
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 25; index += 1) {
       await test.mutation(api.rooms.submitGuestTransaction, {
         publicId,
         guestSecret,
@@ -613,7 +613,7 @@ describe("guest request hardening", () => {
         transaction: buyIn(players.first)
       });
     const first = [];
-    for (let index = 0; index < 10; index += 1) first.push(await submit());
+    for (let index = 0; index < 25; index += 1) first.push(await submit());
     for (const requestId of first) {
       await test.mutation(api.rooms.decideGuestTransaction, decide(requestId, "rejected", 0));
     }

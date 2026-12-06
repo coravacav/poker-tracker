@@ -25,14 +25,14 @@ export const creationLimiter = new RateLimiter(components.rateLimiter, {
   // admits 100 at once, then 60/hour, bounding the presence rows a client
   // inventing ids can create before the link is rotated or the room pruned.
   newRoomWatcher: { kind: "token bucket", rate: 60, period: HOUR, capacity: 100 },
-  // Agreement proposals per guest (keyed by guest). A busy night is a few an
-  // hour; 10 at once, then 60/hour, bounds the rows and expiry jobs a
-  // propose-and-cancel loop can create.
-  agreementProposal: { kind: "token bucket", rate: 60, period: HOUR, capacity: 10 },
+  // Agreement proposals per guest (keyed by guest). A busy night can see a
+  // batch across the table; 25 at once, then 60/hour, matches the per-guest
+  // open-proposal cap while bounding propose-and-cancel loops.
+  agreementProposal: { kind: "token bucket", rate: 60, period: HOUR, capacity: 25 },
   // Transaction requests per guest (keyed by guest) for the host to review.
-  // At most ten wait at once anyway; 15 at once, then 60/hour, bounds the
+  // At most 25 wait at once anyway; 30 at once, then 60/hour, bounds the
   // rows a submit-and-reject loop can create.
-  guestTransactionRequest: { kind: "token bucket", rate: 60, period: HOUR, capacity: 15 }
+  guestTransactionRequest: { kind: "token bucket", rate: 60, period: HOUR, capacity: 30 }
 });
 
 /**

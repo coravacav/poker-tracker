@@ -35,6 +35,7 @@ import { fail } from "./roomErrors";
 import { rejectPendingGuestRequests } from "./roomGuests";
 import {
   agreementPlayerName,
+  canHostOverrideAgreement,
   guestAnswerBlock,
   hostAnswerRole,
   isActiveSeat
@@ -484,7 +485,11 @@ async function requireHostController(
   return room;
 }
 
-/** The host answers for their own seat, a seat with no phone, or any bank buy-in. */
+/**
+ * The host answers an open agreement: for their own seat, a seat with no phone,
+ * any bank buy-in (other than their own), or stepping in on a peer-to-peer
+ * entry waiting on another player's phone.
+ */
 export async function hostAnswerRoomAgreement(
   ctx: MutationCtx,
   args: {
@@ -500,14 +505,16 @@ export async function hostAnswerRoomAgreement(
   const agreement = await requireAgreement(ctx, room, args.agreementId);
   if (agreement.status !== "open") return result(agreement);
   const state = room.state as GameState;
+  const hostSeat = liveHostPlayerId(room);
   const role = hostAnswerRole(room, agreement);
-  if (role === null) {
+  const canOverride = role === null && canHostOverrideAgreement(room, agreement);
+  if (role === null && !canOverride) {
     fail(
       "INVALID_ARGUMENT",
       agreement.kind === "bank"
         ? "You can't confirm your own buy-in."
-        : isActiveSeat(room, agreement.counterpartyPlayerId)
-          ? `${agreementPlayerName(state, agreement.counterpartyPlayerId)}'s phone answers for that seat.`
+        : hostSeat !== null && agreement.proposerPlayerId === hostSeat
+          ? "You can't confirm your own entry."
           : "That player is no longer at the table."
     );
   }
@@ -519,7 +526,6 @@ export async function hostAnswerRoomAgreement(
     await ctx.db.patch(agreement._id, { status: "returned", decidedAt: Date.now(), decidedByHost: true });
     return { status: "bounced", reason: null };
   }
-  const hostSeat = liveHostPlayerId(room);
   const asSelf = role === "self" && hostSeat !== null;
   return await recordAgreement(
     ctx,

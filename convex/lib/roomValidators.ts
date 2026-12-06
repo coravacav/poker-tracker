@@ -229,7 +229,7 @@ export const hostRoomValidator = publicRoomValidator.extend({
     releasedByHost: v.optional(v.boolean())
   })),
   peerConfirm: v.boolean(),
-  /** Agreements the host answers or settles. */
+  /** Agreements the host answers, settles, or monitors. */
   needsHost: v.object({
     /**
      * Open entries the host may answer: "self" for the host's own seat,
@@ -240,7 +240,9 @@ export const hostRoomValidator = publicRoomValidator.extend({
       answerAs: v.union(v.literal("self"), v.literal("seat"), v.literal("bank"))
     })),
     /** Entries a player said weren't right: Dismiss or Record anyway. */
-    bounced: v.array(agreementViewValidator)
+    bounced: v.array(agreementViewValidator),
+    /** Open entries waiting on another player's phone (visible to host; host may step in on peer entries). */
+    waiting: v.array(agreementViewValidator)
   }),
   guestRequests: v.array(v.object({
     id: v.id("roomGuestRequests"),

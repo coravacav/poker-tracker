@@ -173,6 +173,8 @@ export type HostAgreementNeeds = {
   answer: (RoomAgreement & { answerAs: "self" | "seat" | "bank" })[];
   /** Bounced by a player: Dismiss or Record anyway. */
   bounced: RoomAgreement[];
+  /** Open entries waiting on another player's phone; absent from older backends. */
+  waiting?: RoomAgreement[];
 };
 
 export type AgreementResult = { status: AgreementStatus; reason: AgreementClosedReason | null };

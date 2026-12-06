@@ -43,6 +43,18 @@ export function hostAnswerRole(room: Doc<"rooms">, agreement: Agreement): "self"
   return agreement.seatGuestId === undefined ? "seat" : null;
 }
 
+/**
+ * Whether the host may step in to confirm or reject an open peer-to-peer entry
+ * that is waiting on another player's phone. The host never confirms their own
+ * proposal (or their own buy-in).
+ */
+export function canHostOverrideAgreement(room: Doc<"rooms">, agreement: Agreement): boolean {
+  const hostSeat = liveHostPlayerId(room);
+  if (agreement.kind === "bank") return false;
+  if (hostSeat !== null && agreement.proposerPlayerId === hostSeat) return false;
+  return isActiveSeat(room, agreement.counterpartyPlayerId);
+}
+
 /** The same claim that held a seat when the agreement was proposed. */
 function heldSinceProposal(agreement: Agreement, guest: Doc<"roomGuests">) {
   return agreement.seatGuestId === guest._id && guest.claimedAt === agreement.seatClaimedAt;
@@ -213,27 +225,43 @@ export async function guestAgreements(ctx: Ctx, room: Doc<"rooms">, guest: Doc<"
 }
 
 /**
- * The host's Needs you: open entries the host may answer (with how), oldest
- * first, and the newest entries a player said weren't right, awaiting Dismiss
- * or Record anyway. Entries the host turned back or dismissed are "returned"
- * and stay with their proposer only.
+ * The host's agreement views:
+ * - `answer`: open entries needing the host directly (own seat, phoneless seat,
+ *   or bank buy-in), oldest first.
+ * - `bounced`: newest entries a player said weren't right, awaiting Dismiss or
+ *   Record anyway. Entries the host turned back or dismissed are "returned" and
+ *   stay with their proposer only.
+ * - `waiting`: open entries currently waiting on another player's phone (peer
+ *   confirmations and the host's own buy-ins), oldest first, so the host can
+ *   see everything pending at the table and step in if a player's phone is away.
  */
 export async function hostAgreements(ctx: Ctx, room: Doc<"rooms">) {
   const state = room.state as GameState;
+  const hostSeat = liveHostPlayerId(room);
   const open = await ctx.db
     .query("roomAgreements")
     .withIndex("by_room_id_and_status_and_decided_at", (index) =>
       index.eq("roomId", room._id).eq("status", "open")
     )
     .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
-  const answer = open
-    .flatMap((agreement) => {
-      const answerAs = hostAnswerRole(room, agreement);
-      return answerAs === null ? [] : [{ agreement, answerAs }];
-    })
+  const answerItems: Array<{ agreement: Agreement; answerAs: "self" | "seat" | "bank" }> = [];
+  const waitingItems: Agreement[] = [];
+  for (const agreement of open) {
+    const answerAs = hostAnswerRole(room, agreement);
+    if (answerAs !== null) {
+      answerItems.push({ agreement, answerAs });
+    } else {
+      waitingItems.push(agreement);
+    }
+  }
+  const answer = answerItems
     .sort((left, right) => oldestFirst(left.agreement, right.agreement))
     .slice(0, HOST_NEEDS_LIMIT)
-    .map(({ agreement, answerAs }) => ({ ...agreementView(state, agreement, liveHostPlayerId(room)), answerAs }));
+    .map(({ agreement, answerAs }) => ({ ...agreementView(state, agreement, hostSeat), answerAs }));
+  const waiting = waitingItems
+    .sort(oldestFirst)
+    .slice(0, HOST_NEEDS_LIMIT)
+    .map((agreement) => agreementView(state, agreement, hostSeat));
   const bounced = (await ctx.db
     .query("roomAgreements")
     .withIndex("by_room_id_and_status_and_decided_at", (index) =>
@@ -241,6 +269,6 @@ export async function hostAgreements(ctx: Ctx, room: Doc<"rooms">) {
     )
     .order("desc")
     .take(HOST_NEEDS_LIMIT))
-    .map((agreement) => agreementView(state, agreement, liveHostPlayerId(room)));
-  return { answer, bounced };
+    .map((agreement) => agreementView(state, agreement, hostSeat));
+  return { answer, bounced, waiting };
 }

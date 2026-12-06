@@ -554,8 +554,37 @@
   background: var(--amber-surface);
 }
 
-.host-needs .host-seat-heading {
+.host-needs .host-seat-heading,
+.host-waiting .host-seat-heading {
   justify-content: flex-start;
+}
+
+.host-waiting {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+}
+
+.host-waiting-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  padding: 0 6px;
+  color: var(--ink);
+  background: var(--line);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.host-needs-tag.is-waiting {
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
 .host-needs-item {

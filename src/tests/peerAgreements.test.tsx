@@ -449,6 +449,59 @@ describe("host Needs you", () => {
     });
     expect(onResolve).toHaveBeenCalledWith("agreement_bounced", "dismiss");
   });
+
+  it("shows open peer-to-peer entries in Waiting on players and lets the host step in on others' entries", async () => {
+    const onAnswer = vi.fn(async () => ({ status: "recorded" as const, reason: null }));
+    render(
+      <HostAgreementNeeds
+        hostPlayerId={priya.id}
+        needs={{
+          answer: [],
+          bounced: [],
+          waiting: [
+            agreement({
+              id: "agreement_peer" as never,
+              proposerPlayerId: maya.id,
+              proposerName: "Maya",
+              counterpartyPlayerId: jon.id,
+              counterpartyName: "Jon"
+            }),
+            agreement({
+              id: "agreement_host_own" as never,
+              proposerPlayerId: priya.id,
+              proposerName: "Priya",
+              counterpartyPlayerId: jon.id,
+              counterpartyName: "Jon"
+            }),
+            agreement({
+              id: "agreement_expired_peer" as never,
+              proposerPlayerId: maya.id,
+              proposerName: "Maya",
+              counterpartyPlayerId: dev.id,
+              counterpartyName: "Dev",
+              expiresAt: Date.now() - 1000
+            })
+          ]
+        }}
+        onAnswer={onAnswer}
+        onResolve={vi.fn(async () => null)}
+      />
+    );
+    expect(screen.queryByRole("region", { name: /Needs you/ })).not.toBeInTheDocument();
+    const waitingSection = screen.getByRole("region", { name: /Waiting on players/ });
+    expect(within(waitingSection).getByText("2")).toBeInTheDocument();
+
+    const peerItem = within(waitingSection).getByRole("article", { name: "Maya gave Jon $20 in chips" });
+    expect(within(peerItem).getByText("waiting on Jon")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(peerItem).getByRole("button", { name: "Confirm" }));
+    });
+    expect(onAnswer).toHaveBeenCalledWith("agreement_peer", "confirm");
+
+    // Host's own proposal is visible, without Confirm / Not right buttons.
+    const ownItem = within(waitingSection).getByRole("article", { name: "You gave Jon $20 in chips" });
+    expect(within(ownItem).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+  });
 });
 
 describe("a player's chip moves", () => {

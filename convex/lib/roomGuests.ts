@@ -30,7 +30,7 @@ import {
 import { publicRoomWithActivity } from "./roomViews";
 
 /** Requests one guest may have waiting for the host at a time. */
-const MAX_PENDING_REQUESTS_PER_GUEST = 10;
+const MAX_PENDING_REQUESTS_PER_GUEST = 25;
 /**
  * Largest single entry a guest may ask the host to record, matching the
  * largest entry players may agree on between themselves (MAX_AGREEMENT_CENTS).

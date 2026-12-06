@@ -8,7 +8,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
 /** Open proposals one guest may have waiting at a time. */
-export const MAX_OPEN_AGREEMENTS_PER_GUEST = 10;
+export const MAX_OPEN_AGREEMENTS_PER_GUEST = 25;
 /**
  * Bounced proposals one guest may leave undismissed before proposing again.
  * Each bounce comes from an open proposal, so a guest never has more than

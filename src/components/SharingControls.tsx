@@ -20,7 +20,7 @@ import { SaveSharedGameButton } from "./SaveSharedGameButton";
 import { backdropCloseProps, useDialogFocus } from "./useDialogFocus";
 import { useFormatCurrency } from "./CurrencyContext";
 import { HostSeatList } from "./HostSeatList";
-import { HostAgreementNeeds, hostNeedsCount } from "./HostAgreementNeeds";
+import { HostAgreementNeeds, hostNeedsCount, hostWaitingCount } from "./HostAgreementNeeds";
 import { useNow } from "./guestPlay/useNow";
 import type { GameState } from "../domain/pokerTypes";
 import { createInviteUrl, createWatchUrl, watchLinkIdForSecret } from "../session/capabilities";
@@ -415,12 +415,17 @@ export function HostSharingControls({
         : "Reconnecting";
   // Guest requests wait until the host decides, so keep them visible while the dialog is closed.
   const waitingRequests = room?.status === "active" ? (room.guestRequests?.length ?? 0) : 0;
-  // So are entries players agreed on that need the host (answers for phoneless seats, disputes).
-  const needsNow = useNow((room?.needsHost?.answer.length ?? 0) > 0);
+  // So are entries players agreed on that need the host (answers for phoneless seats, disputes)
+  // or are waiting on another player's confirmation.
+  const needsNow = useNow(
+    (room?.needsHost?.answer.length ?? 0) > 0 || (room?.needsHost?.waiting?.length ?? 0) > 0
+  );
   const needsYou = room?.status === "active" ? hostNeedsCount(room.needsHost, needsNow) : 0;
+  const waitingPeers = room?.status === "active" ? hostWaitingCount(room.needsHost, needsNow) : 0;
   const waitingLabel = [
     waitingRequests > 0 ? `${waitingRequests} guest ${waitingRequests === 1 ? "request" : "requests"} waiting` : null,
-    needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "entry needs" : "entries need"} you` : null
+    needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "entry needs" : "entries need"} you` : null,
+    waitingPeers > 0 ? `${waitingPeers} waiting on ${waitingPeers === 1 ? "a player" : "players"}` : null
   ].filter(Boolean).join(", ");
 
   const roomName = room?.name ?? recovery.roomName;
@@ -451,6 +456,8 @@ export function HostSharingControls({
         {statusLabel}
         {waitingRequests + needsYou > 0 ? (
           <strong className="notification-count">{waitingRequests + needsYou}</strong>
+        ) : waitingPeers > 0 ? (
+          <strong className="host-waiting-count">{waitingPeers}</strong>
         ) : null}
       </button>
       {open

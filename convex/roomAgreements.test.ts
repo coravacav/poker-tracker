@@ -327,7 +327,7 @@ describe("peer agreements: recording", () => {
 
   it("caps open proposals per guest", async () => {
     const { test, seats } = await createRoom();
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 25; index += 1) {
       await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
     }
     await expect(propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon })).rejects.toThrow(/open entries/);
@@ -344,8 +344,17 @@ describe("peer agreements: who may answer", () => {
     await expect(bounce(test, "priya", agreementId)).rejects.toThrow(/Only Jon can confirm/);
     await expect(confirm(test, "maya", agreementId)).rejects.toThrow(/your own entry/);
     expect((await agreementRow(test, agreementId))?.status).toBe("open");
-    // The host can't answer for a seat a phone holds.
-    await expect(hostAnswer(test, agreementId)).rejects.toThrow(/Jon's phone answers/);
+    // The host sees open peer-to-peer entries in waiting and can step in to confirm them.
+    expect((await hostView(test)).needsHost.waiting.map((agreement) => agreement.id)).toEqual([agreementId]);
+    expect(await hostAnswer(test, agreementId)).toEqual({ status: "recorded", reason: null });
+    const host = await hostView(test);
+    expect(host.needsHost.waiting).toEqual([]);
+    expect(agreedEntries(host.state as GameState)[0]).toMatchObject({
+      fromPlayerId: seats.maya,
+      toPlayerId: seats.jon,
+      confirmedVia: "host"
+    });
+    expect(host.activity.events[0]!.actorLabel).toBe("Maya · confirmed by the host");
   });
 
   it("never lets the beneficiary witness their own bank buy-in, and honors a named witness", async () => {
@@ -495,6 +504,7 @@ describe("peer agreements: the host", () => {
       [toAlex, "self"]
     ]);
     expect(needs.answer.some((agreement) => agreement.id === toJon)).toBe(false);
+    expect(needs.waiting.map((agreement) => agreement.id)).toEqual([toJon]);
     await expect(confirm(test, "jon", toPriya)).rejects.toThrow(/Only Priya/);
 
     expect(await hostAnswer(test, toPriya)).toEqual({ status: "recorded", reason: null });
@@ -587,7 +597,7 @@ describe("peer agreements: the host", () => {
     expect((await guestView(test, "maya")).agreements.bounced).toEqual([
       expect.objectContaining({ id: agreementId, bouncedByHost: true })
     ]);
-    expect((await hostView(test)).needsHost).toEqual({ answer: [], bounced: [] });
+    expect((await hostView(test)).needsHost).toEqual({ answer: [], bounced: [], waiting: [] });
   });
 
   it("cancels instead of failing when a bounced entry no longer fits the game", async () => {
@@ -894,11 +904,11 @@ describe("peer agreements: bounded lists and rates", () => {
     const { test, seats } = await createRoom();
     let last: Id<"roomAgreements"> | null = null;
     const clientRequestId = requestId();
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 25; index += 1) {
       last = await propose(test, "maya", {
         kind: "give",
         counterpartyPlayerId: seats.jon,
-        ...(index === 9 ? { clientRequestId } : {})
+        ...(index === 24 ? { clientRequestId } : {})
       });
       await test.mutation(api.rooms.cancelAgreement, { publicId, guestSecret: secrets.maya, agreementId: last });
     }
