@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isBuildAssetRequest,
+  parsePushPayload,
   precacheName,
+  resolveNotificationTargetUrl,
   routeRequest,
   shouldFallbackNavigationResponse,
   staleCacheNames
@@ -75,5 +77,36 @@ describe("service worker routing", () => {
     expect(isBuildAssetRequest({ method: "GET", url: "https://poker.example/assets/old-Zz99.js?v=1" }, assetScope)).toBe(false);
     expect(isBuildAssetRequest({ method: "GET", url: "https://cdn.example/assets/old-Zz99.js" }, assetScope)).toBe(false);
     expect(isBuildAssetRequest({ method: "GET", url: "https://poker.example/other.js" }, assetScope)).toBe(false);
+  });
+
+  it("parses push payloads with safe defaults and keeps click targets same-origin", () => {
+    expect(
+      parsePushPayload({
+        title: "Friday Poker · Transaction recorded",
+        body: "Alex gave Sam $20",
+        tag: "event:123",
+        url: "/#room=room_abc",
+        kind: "transaction"
+      })
+    ).toEqual({
+      title: "Friday Poker · Transaction recorded",
+      body: "Alex gave Sam $20",
+      tag: "event:123",
+      url: "/#room=room_abc",
+      kind: "transaction"
+    });
+    expect(parsePushPayload(null)).toEqual({
+      title: "Poker Tracker",
+      body: "New transaction involving you",
+      tag: "poker-tracker-transaction",
+      url: "/"
+    });
+    const originScope = { origin: "https://poker.example", base: "/" };
+    expect(resolveNotificationTargetUrl("/#room=room_abc", originScope)).toBe(
+      "https://poker.example/#room=room_abc"
+    );
+    expect(resolveNotificationTargetUrl("https://evil.example/phish", originScope)).toBe(
+      "https://poker.example/"
+    );
   });
 });

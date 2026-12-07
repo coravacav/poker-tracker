@@ -20,6 +20,7 @@ import { hashSecret, sameHash, validSecret } from "./capabilities";
 import { requireGuest } from "./roomAccess";
 import { fail } from "./roomErrors";
 import { presence } from "./roomPresence";
+import { deletePushSubscriptionsForGuest } from "./roomPush";
 
 const MAX_PLAYER_ID_LENGTH = 200;
 /** Seats a room remembers as "released by the host". */
@@ -139,6 +140,7 @@ async function revokeHostPhone(
     await ctx.db.patch(request._id, { status: "rejected", decidedAt: now });
   }
   await cancelGuestAgreements(ctx, guest._id, "revoked", { includeBounced: true });
+  await deletePushSubscriptionsForGuest(ctx, guest._id);
   // The unpaired phone shows as offline right away.
   await presence.removeRoomUser(ctx, room.publicId, String(guest._id));
 }

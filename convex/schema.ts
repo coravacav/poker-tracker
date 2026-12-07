@@ -183,6 +183,10 @@ export default defineSchema({
     transactionIds: v.array(v.string()),
     playerIds: v.array(v.string()),
     actorLabel: v.string(),
+    // Subscriber key of the device that committed this event (e.g. "host:primary",
+    // "host:<deviceId>", "guest:<guestId>"), used to suppress self-notifications.
+    // Never exposed directly to clients.
+    actorSubscriberKey: v.optional(v.string()),
     createdAt: v.number(),
     notify: v.boolean()
   })
@@ -194,6 +198,26 @@ export default defineSchema({
     lastReadVersion: v.number(),
     updatedAt: v.number()
   }).index("by_room_id_and_recipient_key", ["roomId", "recipientKey"]),
+
+  // Web Push subscriptions opted into per-room transaction notifications.
+  // At most one subscription row per participant device (subscriberKey) per room.
+  roomPushSubscriptions: defineTable({
+    roomId: v.id("rooms"),
+    subscriberKey: v.string(),
+    subscriberKind: v.union(v.literal("guest"), v.literal("host")),
+    guestId: v.optional(v.id("roomGuests")),
+    hostDeviceId: v.optional(v.id("roomHostDevices")),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number()
+  })
+    .index("by_room_id", ["roomId"])
+    .index("by_room_id_and_subscriber_key", ["roomId", "subscriberKey"])
+    .index("by_room_id_and_endpoint", ["roomId", "endpoint"])
+    .index("by_guest_id", ["guestId"])
+    .index("by_host_device_id", ["hostDeviceId"]),
 
   roomGuestRequests: defineTable({
     roomId: v.id("rooms"),

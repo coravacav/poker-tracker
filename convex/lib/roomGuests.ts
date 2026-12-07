@@ -19,6 +19,7 @@ import { isDiscoverable, profileByFriendCode, publicHostProfile } from "./friend
 import { requireGuest, roomByPublicId } from "./roomAccess";
 import { fail } from "./roomErrors";
 import { GUEST_PRESENCE_INTERVAL_MS, presence } from "./roomPresence";
+import { deletePushSubscriptionsForGuest, guestSubscriberKey } from "./roomPush";
 import {
   claimHostSeatForPhone,
   claimSeatForGuest,
@@ -191,7 +192,8 @@ export async function joinRoomAsGuest(
       seatPlayerId: liveSeatOf(room, guest),
       seatLost: guest.seatLost ?? null,
       seats: await seatOptions(ctx, room, guest)
-    }
+    },
+    guestSubscriberKey(guest._id)
   );
 }
 
@@ -431,6 +433,7 @@ export async function revokeRoomGuest(
   // Also clears requests a guest revoked before this rule existed left behind.
   await rejectPendingGuestRequests(ctx, { guestId: guest._id }, now);
   await cancelGuestAgreements(ctx, guest._id, "revoked", { includeBounced: true });
+  await deletePushSubscriptionsForGuest(ctx, guest._id);
   // A revoked phone shows as offline right away, not when its heartbeat times out.
   await presence.removeRoomUser(ctx, room.publicId, String(guest._id));
   // Entries this phone was asked to answer for its seat; ones sent while the

@@ -15,6 +15,7 @@ import { appendAuditEvent, buildAuditEvent } from "./roomAudit";
 import { releaseChangedSeats } from "./roomSeats";
 import { fail } from "./roomErrors";
 import { HOST_RECIPIENT_KEY } from "./roomNotifications";
+import { hostSubscriberKey, schedulePushForAuditEvent } from "./roomPush";
 import { publicRoomWithActivity } from "./roomViews";
 
 /**
@@ -81,6 +82,7 @@ export async function commitRoomAction(
   action: unknown,
   options: {
     actorLabel: string;
+    actorSubscriberKey?: string;
     clientActionId: string;
     hostAuthored: boolean;
     /** Keep agreement metadata on the action's transactions (server-built only). */
@@ -142,13 +144,15 @@ export async function commitRoomAction(
     action,
     version,
     now,
-    options.actorLabel
+    options.actorLabel,
+    options.actorSubscriberKey
   );
   if (auditEvent) {
     // The room's creation event plus one per accepted action, this one included.
     await appendAuditEvent(ctx, room._id, auditEvent, {
       maxPossibleEvents: nextRoom.acceptedActionCount + 1
     });
+    await schedulePushForAuditEvent(ctx, nextRoom, auditEvent, options.actorSubscriberKey);
   }
   return { room: nextRoom, state: applied.state };
 }
@@ -164,7 +168,7 @@ export async function decideGuestRequest(
     expectedVersion: number;
   }
 ) {
-  const { room } = await requireActiveHostController(
+  const { room, hostDevice } = await requireActiveHostController(
     ctx,
     args.publicId,
     args.hostSecret,
@@ -190,6 +194,7 @@ export async function decideGuestRequest(
     { type: "add_transaction", transaction: request.transaction },
     {
       actorLabel: "Host-approved guest request",
+      actorSubscriberKey: hostSubscriberKey(hostDevice),
       clientActionId: `guest_request_${request._id}`,
       hostAuthored: true
     }
@@ -209,12 +214,13 @@ export async function applyHostAction(
     action: unknown;
   }
 ) {
-  const { room } = await requireActiveHostController(
+  const { room, hostDevice } = await requireActiveHostController(
     ctx,
     args.publicId,
     args.hostSecret,
     args.controllerId
   );
+  const subscriberKey = hostSubscriberKey(hostDevice);
   requireClientActionId(args.clientActionId);
 
   const processed = await ctx.db
@@ -225,7 +231,7 @@ export async function applyHostAction(
     .unique();
   if (processed) {
     return {
-      ...(await publicRoomWithActivity(ctx, room, room.state as GameState, HOST_RECIPIENT_KEY)),
+      ...(await publicRoomWithActivity(ctx, room, room.state as GameState, HOST_RECIPIENT_KEY, {}, subscriberKey)),
       duplicate: true,
       resultingVersion: processed.resultingVersion
     };
@@ -234,11 +240,12 @@ export async function applyHostAction(
 
   const { room: nextRoom, state } = await commitRoomAction(ctx, room, args.action, {
     actorLabel: "Host",
+    actorSubscriberKey: subscriberKey,
     clientActionId: args.clientActionId,
     hostAuthored: true
   });
   return {
-    ...(await publicRoomWithActivity(ctx, nextRoom, state, HOST_RECIPIENT_KEY)),
+    ...(await publicRoomWithActivity(ctx, nextRoom, state, HOST_RECIPIENT_KEY, {}, subscriberKey)),
     duplicate: false,
     resultingVersion: nextRoom.version
   };

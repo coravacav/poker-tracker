@@ -327,6 +327,26 @@ export const convexRoomTransport: RoomTransport = {
     const { client: convex, api } = await loadClient();
     await convex.mutation(api.rooms.acknowledgeGuestNotifications, request);
   },
+  async registerGuestPushSubscription(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.registerGuestPushSubscription, request);
+  },
+  async unregisterGuestPushSubscription(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.unregisterGuestPushSubscription, request);
+  },
+  async registerHostPushSubscription(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.registerHostPushSubscription, request);
+  },
+  async unregisterHostPushSubscription(args) {
+    const request = clean(args);
+    const { client: convex, api } = await loadClient();
+    await convex.mutation(api.rooms.unregisterHostPushSubscription, request);
+  },
   async claimHost(publicId, hostSecret, controllerId) {
     const { client: convex, api } = await loadClient();
     await convex.mutation(api.rooms.claimHost, { publicId, hostSecret, controllerId });

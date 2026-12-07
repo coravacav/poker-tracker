@@ -18,6 +18,7 @@ type AuditEventDraft = {
   transactionIds: string[];
   playerIds: string[];
   actorLabel: string;
+  actorSubscriberKey?: string;
   createdAt: number;
   notify: boolean;
 };
@@ -259,7 +260,9 @@ export function buildAuditEvent(
   version: number,
   createdAt: number,
   /** Who the shared feed says made the change, e.g. "Host". */
-  actorLabel: string
+  actorLabel: string,
+  /** Subscriber key of the device that made the change, to avoid self-notifying it. */
+  actorSubscriberKey?: string
 ): AuditEventDraft | null {
   const type = actionType(action);
   if (isPrivateAuditAction(type)) return null;
@@ -281,6 +284,7 @@ export function buildAuditEvent(
     transactionIds,
     playerIds,
     actorLabel,
+    ...(actorSubscriberKey !== undefined ? { actorSubscriberKey } : {}),
     createdAt,
     notify: kind !== "game"
   };

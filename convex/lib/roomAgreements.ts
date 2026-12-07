@@ -34,6 +34,12 @@ import { commitRoomAction } from "./roomActions";
 import { fail } from "./roomErrors";
 import { rejectPendingGuestRequests } from "./roomGuests";
 import {
+  guestSubscriberKey,
+  hostSubscriberKey,
+  schedulePushForAgreementBounced,
+  schedulePushForAgreementProposed
+} from "./roomPush";
+import {
   agreementPlayerName,
   canHostOverrideAgreement,
   guestAnswerBlock,
@@ -173,7 +179,8 @@ async function recordAgreement(
   agreement: Agreement,
   confirmation: { confirmedVia: TransactionConfirmation; confirmedByPlayerId?: string },
   decidedBy: { guestId: Id<"roomGuests"> } | { host: true },
-  actorLabel: string
+  actorLabel: string,
+  actorSubscriberKey: string
 ): Promise<AgreementResult> {
   const agreementId = String(agreement._id);
   const transaction = agreementTransaction(agreement, agreementId, confirmation, new Date().toISOString());
@@ -194,6 +201,7 @@ async function recordAgreement(
   }
   const { state } = await commitRoomAction(ctx, room, addAction(transaction), {
     actorLabel,
+    actorSubscriberKey,
     clientActionId,
     hostAuthored: false,
     trustAgreementMetadata: true
@@ -382,6 +390,20 @@ export async function proposeRoomAgreement(
     expiresAt: now + AGREEMENT_TTL_MS
   });
   await ctx.scheduler.runAfter(AGREEMENT_TTL_MS, internal.rooms.expireAgreement, { agreementId });
+  await schedulePushForAgreementProposed(
+    ctx,
+    room,
+    {
+      id: agreementId,
+      kind: args.kind,
+      category,
+      amountCents: args.amountCents,
+      proposerPlayerId,
+      counterpartyPlayerId,
+      witnessPlayerId
+    },
+    guestSubscriberKey(guest._id)
+  );
   return agreementId;
 }
 
@@ -445,6 +467,19 @@ export async function answerRoomAgreement(
       decidedByGuestId: guest._id,
       ...(bounceReason !== undefined ? { bounceReason } : {})
     });
+    await schedulePushForAgreementBounced(
+      ctx,
+      room,
+      {
+        id: agreement._id,
+        proposerGuestId: agreement.proposerGuestId,
+        proposerPlayerId: agreement.proposerPlayerId,
+        amountCents: agreement.amountCents,
+        bounceReason
+      },
+      agreementPlayerName(state, seat ?? undefined),
+      guestSubscriberKey(guest._id)
+    );
     return { status: "bounced", reason: null };
   }
   return await recordAgreement(
@@ -453,7 +488,8 @@ export async function answerRoomAgreement(
     agreement,
     { confirmedVia: "peer", confirmedByPlayerId: seat! },
     { guestId: guest._id },
-    agreedLabel(state, agreement, seat!)
+    agreedLabel(state, agreement, seat!),
+    guestSubscriberKey(guest._id)
   );
 }
 
@@ -486,13 +522,12 @@ async function requireHostController(
   ctx: MutationCtx,
   args: { publicId: string; hostSecret: string; controllerId: string }
 ) {
-  const { room } = await requireActiveHostController(
+  return await requireActiveHostController(
     ctx,
     args.publicId,
     args.hostSecret,
     args.controllerId
   );
-  return room;
 }
 
 /**
@@ -510,7 +545,8 @@ export async function hostAnswerRoomAgreement(
     answer: "confirm" | "not_right";
   }
 ): Promise<AgreementResult> {
-  const room = await requireHostController(ctx, args);
+  const { room, hostDevice } = await requireHostController(ctx, args);
+  const subscriberKey = hostSubscriberKey(hostDevice);
   requirePeerConfirm(room);
   const agreement = await requireAgreement(ctx, room, args.agreementId);
   if (agreement.status !== "open") return result(agreement);
@@ -534,6 +570,18 @@ export async function hostAnswerRoomAgreement(
   if (args.answer === "not_right") {
     // The host already decided, so it goes back to the proposer only.
     await ctx.db.patch(agreement._id, { status: "returned", decidedAt: Date.now(), decidedByHost: true });
+    await schedulePushForAgreementBounced(
+      ctx,
+      room,
+      {
+        id: agreement._id,
+        proposerGuestId: agreement.proposerGuestId,
+        proposerPlayerId: agreement.proposerPlayerId,
+        amountCents: agreement.amountCents
+      },
+      "The host",
+      subscriberKey
+    );
     return { status: "bounced", reason: null };
   }
   const asSelf = role === "self" && hostSeat !== null;
@@ -543,7 +591,8 @@ export async function hostAnswerRoomAgreement(
     agreement,
     asSelf ? { confirmedVia: "peer", confirmedByPlayerId: hostSeat } : { confirmedVia: "host" },
     { host: true },
-    agreedLabel(state, agreement, asSelf ? hostSeat : "host")
+    agreedLabel(state, agreement, asSelf ? hostSeat : "host"),
+    subscriberKey
   );
 }
 
@@ -563,7 +612,7 @@ export async function hostResolveBouncedRoomAgreement(
     decision: "dismiss" | "record";
   }
 ): Promise<AgreementResult> {
-  const room = await requireHostController(ctx, args);
+  const { room, hostDevice } = await requireHostController(ctx, args);
   const agreement = await requireAgreement(ctx, room, args.agreementId);
   if (agreement.status !== "bounced") return result(agreement);
   if (args.decision === "dismiss") {
@@ -586,7 +635,8 @@ export async function hostResolveBouncedRoomAgreement(
     agreement,
     { confirmedVia: "host" },
     { host: true },
-    `${agreementPlayerName(state, agreement.proposerPlayerId)} · recorded by the host`
+    `${agreementPlayerName(state, agreement.proposerPlayerId)} · recorded by the host`,
+    hostSubscriberKey(hostDevice)
   );
 }
 
@@ -595,7 +645,7 @@ export async function setRoomPeerConfirm(
   ctx: MutationCtx,
   args: { publicId: string; hostSecret: string; controllerId: string; on: boolean }
 ) {
-  const room = await requireHostController(ctx, args);
+  const { room } = await requireHostController(ctx, args);
   await ctx.db.patch(room._id, { peerConfirm: args.on, lastActivityAt: Date.now() });
   if (!args.on) await cancelRoomAgreements(ctx, room._id, "peer_confirm_off");
   return null;

@@ -44,8 +44,9 @@ If a deployment is already configured, regenerate types with `bun run convex:cod
 
 - `VITE_CONVEX_URL`: public Convex deployment URL embedded in the Vite build. Without it, local games still work and the Share button explains that sharing is unavailable.
 - `CONVEX_DEPLOYMENT`: development deployment selector managed by the Convex CLI.
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (optional Convex deployment environment variables, e.g. `mailto:you@example.com` or `https://poker.stefanbt.com`): enable Web Push delivery for participants who opt into transaction alerts while the tab is closed or phone is locked. Without them, opted-in participants still receive in-tab browser notifications and in-app alerts while the room is open. Generate a P-256 VAPID keypair with `bunx web-push generate-vapid-keys` and set them via `bunx convex env set VAPID_PUBLIC_KEY ...`, `bunx convex env set VAPID_PRIVATE_KEY ...`, and `bunx convex env set VAPID_SUBJECT ...`.
 
-Neither value is a host or guest room credential. Do not commit `.env.local`, deploy keys, or room capabilities.
+Neither `VITE_CONVEX_URL` nor `CONVEX_DEPLOYMENT` is a host or guest room credential. Do not commit `.env.local`, deploy keys, VAPID private keys, or room capabilities.
 
 ## Local and shared behavior
 

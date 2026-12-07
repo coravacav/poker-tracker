@@ -258,6 +258,15 @@ async function pruneDetails(ctx: MutationCtx, state: BatchState, roomId: Id<"roo
         .query("roomNotificationCursors")
         .withIndex("by_room_id_and_recipient_key", (index) => index.eq("roomId", roomId)),
       "prunedDocuments"
+    )) &&
+    (await deleteRows(
+      ctx,
+      state,
+      "roomPushSubscriptions",
+      ctx.db
+        .query("roomPushSubscriptions")
+        .withIndex("by_room_id", (index) => index.eq("roomId", roomId)),
+      "prunedDocuments"
     ))
   );
 }

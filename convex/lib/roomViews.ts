@@ -9,6 +9,12 @@ import { MAX_ROOM_HOST_DEVICES } from "./roomHosting";
 import { guestAgreements, hostAgreements } from "./roomAgreementViews";
 import { activityForRecipient, HOST_RECIPIENT_KEY } from "./roomNotifications";
 import { onlineWatchers, presence, watchLinkId } from "./roomPresence";
+import {
+  configuredVapidPublicKey,
+  guestSubscriberKey,
+  hasPushSubscription,
+  hostSubscriberKey
+} from "./roomPush";
 import { guestShownName, hostSeats, liveHostPlayerId, liveSeatOf, seatOptions } from "./roomSeats";
 
 export async function publicRoomWithActivity<T extends Record<string, unknown> = Record<never, never>>(
@@ -16,11 +22,12 @@ export async function publicRoomWithActivity<T extends Record<string, unknown> =
   room: Doc<"rooms">,
   state: GameState,
   recipientKey: string,
-  extra = {} as T
+  extra = {} as T,
+  subscriberKey?: string
 ) {
   return publicRoom(room, state, {
     ...extra,
-    activity: await activityForRecipient(ctx, room, recipientKey)
+    activity: await activityForRecipient(ctx, room, recipientKey, subscriberKey)
   });
 }
 
@@ -84,6 +91,7 @@ export async function guestRoomView(
   args: { publicId: string; guestSecret: string }
 ) {
   const { room, guest } = await requireGuest(ctx, args.publicId, args.guestSecret);
+  const subscriberKey = guestSubscriberKey(guest._id);
   return await publicRoomWithActivity(
     ctx,
     room,
@@ -103,8 +111,11 @@ export async function guestRoomView(
         room.spectatorSecretHash !== undefined && room.detailsPrunedAt === undefined
           ? (room.spectatorSecret ?? null)
           : null,
-      agreements: await guestAgreements(ctx, room, guest)
-    }
+      agreements: await guestAgreements(ctx, room, guest),
+      pushPublicKey: configuredVapidPublicKey(),
+      pushSubscribed: await hasPushSubscription(ctx, room._id, subscriberKey)
+    },
+    subscriberKey
   );
 }
 
@@ -164,39 +175,49 @@ export async function hostRoomView(
     .take(MAX_ROOM_HOST_DEVICES);
   const guestCount = presentGuests.length;
   const activeControllerId = hostDevice ? hostDevice.controllerId : room.hostControllerId;
-  return await publicRoomWithActivity(ctx, room, room.state as GameState, HOST_RECIPIENT_KEY, {
-    guestCount,
-    joiningOpen: room.joiningOpen !== false,
-    visibleToFriends: room.visibleToFriends === true,
-    friendProfileLinked: room.hostProfileId !== undefined,
-    inviteSecret: room.inviteSecret ?? null,
-    watchLinkOn: room.spectatorSecretHash !== undefined,
-    watchLinkId:
-      room.spectatorSecretHash !== undefined ? watchLinkId(room.spectatorSecretHash) : null,
-    spectatorSecret: room.spectatorSecretHash !== undefined ? (room.spectatorSecret ?? null) : null,
-    watcherCount: (await onlineWatchers(ctx, room)).length,
-    hostDevices: hostDeviceDocs.map((device) => ({
-      id: device._id,
-      label: device.label,
-      pairedAt: device.pairedAt
-    })),
-    currentHostDeviceId: hostDevice ? hostDevice._id : null,
-    guests: guestDocs.map((guest) => ({
-      id: guest._id,
-      displayName: guestShownName(room, guest),
-      joinedAt: guest.joinedAt,
-      connected: onlineGuestIds.has(String(guest._id)),
-      revoked: guest.revokedAt !== undefined
-    })),
-    hostPlayerId: liveHostPlayerId(room),
-    hostNotPlaying: room.hostNotPlaying === true,
-    seats: await hostSeats(ctx, room, onlineGuestIds),
-    guestRequests: await pendingGuestRequests(ctx, room),
-    peerConfirm: room.peerConfirm === true,
-    needsHost: await hostAgreements(ctx, room),
-    controllerStatus:
-      activeControllerId === args.controllerId
-        ? ("active" as const)
-        : ("duplicate" as const)
-  });
+  const subscriberKey = hostSubscriberKey(hostDevice);
+  return await publicRoomWithActivity(
+    ctx,
+    room,
+    room.state as GameState,
+    HOST_RECIPIENT_KEY,
+    {
+      guestCount,
+      joiningOpen: room.joiningOpen !== false,
+      visibleToFriends: room.visibleToFriends === true,
+      friendProfileLinked: room.hostProfileId !== undefined,
+      inviteSecret: room.inviteSecret ?? null,
+      watchLinkOn: room.spectatorSecretHash !== undefined,
+      watchLinkId:
+        room.spectatorSecretHash !== undefined ? watchLinkId(room.spectatorSecretHash) : null,
+      spectatorSecret: room.spectatorSecretHash !== undefined ? (room.spectatorSecret ?? null) : null,
+      watcherCount: (await onlineWatchers(ctx, room)).length,
+      hostDevices: hostDeviceDocs.map((device) => ({
+        id: device._id,
+        label: device.label,
+        pairedAt: device.pairedAt
+      })),
+      currentHostDeviceId: hostDevice ? hostDevice._id : null,
+      guests: guestDocs.map((guest) => ({
+        id: guest._id,
+        displayName: guestShownName(room, guest),
+        joinedAt: guest.joinedAt,
+        connected: onlineGuestIds.has(String(guest._id)),
+        revoked: guest.revokedAt !== undefined
+      })),
+      hostPlayerId: liveHostPlayerId(room),
+      hostNotPlaying: room.hostNotPlaying === true,
+      seats: await hostSeats(ctx, room, onlineGuestIds),
+      guestRequests: await pendingGuestRequests(ctx, room),
+      peerConfirm: room.peerConfirm === true,
+      needsHost: await hostAgreements(ctx, room),
+      pushPublicKey: configuredVapidPublicKey(),
+      pushSubscribed: await hasPushSubscription(ctx, room._id, subscriberKey),
+      controllerStatus:
+        activeControllerId === args.controllerId
+          ? ("active" as const)
+          : ("duplicate" as const)
+    },
+    subscriberKey
+  );
 }

@@ -30,6 +30,8 @@ export type SharedNotification = {
   createdAt: number;
   version: number;
   read: boolean;
+  /** True when this device committed the event (used to avoid self-notifying). */
+  authoredByMe?: boolean;
 };
 
 export type SharedActivity = {
@@ -110,6 +112,10 @@ export type HostRoomProjection = RoomProjection & {
   peerConfirm?: boolean;
   /** Agreements the host answers or settles; absent from older backends. */
   needsHost?: HostAgreementNeeds;
+  /** Public VAPID key when Web Push is configured on the server. */
+  pushPublicKey?: string | null;
+  /** Whether this host device is currently subscribed to Web Push for this room. */
+  pushSubscribed?: boolean;
 };
 
 export type AgreementKind = "give" | "buy" | "bank";
@@ -243,6 +249,10 @@ export type GuestRoomProjection = RoomProjection & {
   /** Active watch link secret while the watch link is on. */
   spectatorSecret?: string | null;
   agreements?: GuestAgreements;
+  /** Public VAPID key when Web Push is configured on the server. */
+  pushPublicKey?: string | null;
+  /** Whether this guest device is currently subscribed to Web Push for this room. */
+  pushSubscribed?: boolean;
 };
 
 export type GuestTransactionRequest = {
@@ -560,6 +570,28 @@ export type RoomTransport = {
     publicId: string;
     guestSecret: string;
     throughVersion: number;
+  }) => Promise<void>;
+  registerGuestPushSubscription?: (args: {
+    publicId: string;
+    guestSecret: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) => Promise<void>;
+  unregisterGuestPushSubscription?: (args: {
+    publicId: string;
+    guestSecret: string;
+  }) => Promise<void>;
+  registerHostPushSubscription?: (args: {
+    publicId: string;
+    hostSecret: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) => Promise<void>;
+  unregisterHostPushSubscription?: (args: {
+    publicId: string;
+    hostSecret: string;
   }) => Promise<void>;
   claimHost: (publicId: string, hostSecret: string, controllerId: string) => Promise<void>;
   endRoom: (args: {

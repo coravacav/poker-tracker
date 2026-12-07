@@ -27,6 +27,7 @@ import { appendAuditEvent } from "./roomAudit";
 import { fail } from "./roomErrors";
 import { rejectPendingGuestRequests } from "./roomGuests";
 import { HOST_RECIPIENT_KEY } from "./roomNotifications";
+import { deletePushSubscriptionsForHostDevice, hostSubscriberKey } from "./roomPush";
 import { publicRoomWithActivity } from "./roomViews";
 
 /** How long a one-time host-device pairing link works once made. */
@@ -359,6 +360,7 @@ export async function revokeHostDevice(
   if (device.revokedAt === undefined) {
     await ctx.db.patch(device._id, { revokedAt: Date.now() });
   }
+  await deletePushSubscriptionsForHostDevice(ctx, device._id);
   return null;
 }
 
@@ -398,9 +400,14 @@ export async function endRoom(
     )
     .unique();
   if (processed && room.status === "ended") {
-    return await publicRoomWithActivity(ctx, room, room.state as GameState, HOST_RECIPIENT_KEY, {
-      duplicate: true
-    });
+    return await publicRoomWithActivity(
+      ctx,
+      room,
+      room.state as GameState,
+      HOST_RECIPIENT_KEY,
+      { duplicate: true },
+      hostSubscriberKey(hostDevice)
+    );
   }
   // The id already named a different, earlier action in this active room.
   if (processed) fail("INVALID_ARGUMENT", "Client action identity was already used.");
@@ -453,6 +460,8 @@ export async function endRoom(
     ctx,
     { ...room, status: "ended", endedAt },
     room.state as GameState,
-    HOST_RECIPIENT_KEY
+    HOST_RECIPIENT_KEY,
+    {},
+    hostSubscriberKey(hostDevice)
   );
 }

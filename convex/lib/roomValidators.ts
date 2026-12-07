@@ -41,7 +41,8 @@ export const activityValidator = v.object({
     playerIds: v.array(v.string()),
     createdAt: v.number(),
     version: v.number(),
-    read: v.boolean()
+    read: v.boolean(),
+    authoredByMe: v.optional(v.boolean())
   })),
   unreadNotificationCount: v.number()
 });
@@ -150,7 +151,9 @@ export const guestViewValidator = guestRoomValidator.extend({
     ),
     createdAt: v.number(),
     decidedAt: v.union(v.number(), v.null())
-  }))
+  })),
+  pushPublicKey: v.optional(v.union(v.string(), v.null())),
+  pushSubscribed: v.optional(v.boolean())
 });
 export const invitePreviewValidator = v.union(
   v.object({ status: v.literal("invalid") }),
@@ -256,5 +259,7 @@ export const hostRoomValidator = publicRoomValidator.extend({
     ),
     createdAt: v.number()
   })),
+  pushPublicKey: v.optional(v.union(v.string(), v.null())),
+  pushSubscribed: v.optional(v.boolean()),
   controllerStatus: v.union(v.literal("active"), v.literal("duplicate"))
 });

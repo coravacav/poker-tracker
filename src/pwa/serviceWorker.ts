@@ -7,7 +7,9 @@
  */
 import {
   isBuildAssetRequest,
+  parsePushPayload,
   precacheName,
+  resolveNotificationTargetUrl,
   routeRequest,
   shouldFallbackNavigationResponse,
   staleCacheNames,
@@ -83,4 +85,50 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(fromPrecache(route.cacheKey).then((cached) => cached ?? fetch(event.request)));
+});
+
+self.addEventListener("push", (event) => {
+  let raw: unknown = null;
+  try {
+    raw = event.data?.json() ?? null;
+  } catch {
+    const text = event.data?.text();
+    raw = text ? { body: text } : null;
+  }
+  const notification = parsePushPayload(raw);
+  const icon = new URL(`${base}icon-192.png`, self.location.origin).href;
+  event.waitUntil(
+    self.registration.showNotification(notification.title, {
+      body: notification.body,
+      tag: notification.tag,
+      icon,
+      badge: icon,
+      data: { url: notification.url, kind: notification.kind }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data as { url?: unknown; kind?: unknown } | undefined;
+  const targetUrl = resolveNotificationTargetUrl(data?.url, {
+    origin: self.location.origin,
+    base
+  });
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const matching =
+        windows.find((client) => client.url === targetUrl) ??
+        windows.find((client) => client.url.startsWith(self.location.origin));
+      if (matching) {
+        await matching.focus();
+        if (data?.kind === "agreement_open" || data?.kind === "agreement_bounced") {
+          matching.postMessage({ type: "poker-tracker:open-inbox" });
+        }
+        return;
+      }
+      await self.clients.openWindow(targetUrl);
+    })()
+  );
 });

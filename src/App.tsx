@@ -347,6 +347,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       sessionNotice={sessionNotice}
       sessionStatus={sessionStatus}
       sharedActivity={sharedActivity}
+      transactionAlerts={gameSession.transactionAlerts}
       onMarkNotificationsRead={gameSession.markNotificationsRead}
       onSubmitGuestTransaction={(transaction) =>
         void gameSession.submitGuestTransaction(transaction)

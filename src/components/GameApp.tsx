@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { BellRing, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { Dispatch, ReactNode } from "react";
 import { AppShell, type AppMode } from "./AppShell";
 import { CurrencyProvider } from "./CurrencyContext";
@@ -10,6 +11,7 @@ import { buyInToAllConfirmation } from "../domain/quickEntry";
 import { describeRecentTransactionAction } from "../domain/recentTransactionAction";
 import { validateTransaction } from "../domain/validation";
 import type { RoomHistoryProjection, SharedActivity } from "../session/types";
+import type { TransactionAlertsControl } from "../session/useTransactionNotifications";
 import type { GameAction } from "../state/gameReducer";
 import { createId } from "../state/seedGame";
 import type { GuestSeatControls } from "./gameApp/GuestSeatPrompt";
@@ -82,6 +84,7 @@ type GameAppProps = {
   sessionNotice: string | null;
   sessionStatus?: string | null;
   sharedActivity?: SharedActivity;
+  transactionAlerts?: TransactionAlertsControl;
   onMarkNotificationsRead: () => void;
   onSubmitGuestTransaction: (transaction: Transaction) => void;
   roomHistory: RoomHistoryProjection[];
@@ -111,6 +114,7 @@ export function GameApp({
   sessionNotice,
   sessionStatus = null,
   sharedActivity,
+  transactionAlerts,
   initialMode,
   onHome
 }: GameAppProps) {
@@ -271,6 +275,22 @@ export function GameApp({
     if (compactView) setLayoutEditing(false);
   }, []);
 
+  // When a seated guest taps a peer-confirmation push notification, switch straight to Inbox.
+  useEffect(() => {
+    if (!peer || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: unknown } | null)?.type === "poker-tracker:open-inbox") {
+        setMode("inbox");
+        setPeerNotice(null);
+        setTransactionDrawerOpen(false);
+        setAuditDrawerOpen(false);
+        setLayoutEditing(false);
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [peer !== null]);
+
   return (
     <CurrencyProvider currencyCode={state.settings.currencyCode}>
       <AppShell
@@ -347,6 +367,8 @@ export function GameApp({
           sharedActivity ? (
             <SharedNotifications
               activity={sharedActivity}
+              alerts={transactionAlerts}
+              guest={guest}
               onMarkRead={() => void onMarkNotificationsRead()}
               players={state.players}
             />
@@ -419,6 +441,7 @@ export function GameApp({
               onOpenInbox={() => changeMode("inbox")}
               onOpenSettle={() => changeMode("settle")}
               onOpenAudit={() => setAuditDrawerOpen(true)}
+              alerts={transactionAlerts}
             />
           </LazyBoundary>
         ) : (
@@ -496,6 +519,40 @@ export function GameApp({
             setAuditDrawerOpen={setAuditDrawerOpen}
           />
         </LazyBoundary>
+      ) : null}
+
+      {transactionAlerts?.toast ? (
+        <div className={`transaction-alert-toast ${peer ? "has-guest-tabs" : ""}`} role="status" aria-live="polite">
+          <div className="transaction-alert-toast-icon" aria-hidden="true">
+            <BellRing size={17} />
+          </div>
+          <div className="transaction-alert-toast-copy">
+            <strong>{transactionAlerts.toast.title}</strong>
+            <p>{transactionAlerts.toast.body}</p>
+          </div>
+          {peer &&
+          (transactionAlerts.toast.kind === "agreement_open" ||
+            transactionAlerts.toast.kind === "agreement_bounced") ? (
+            <button
+              className="text-button transaction-alert-toast-action"
+              type="button"
+              onClick={() => {
+                transactionAlerts.dismissToast();
+                changeMode("inbox");
+              }}
+            >
+              Open Inbox
+            </button>
+          ) : null}
+          <button
+            className="icon-button"
+            type="button"
+            aria-label="Dismiss transaction alert"
+            onClick={transactionAlerts.dismissToast}
+          >
+            <X size={15} />
+          </button>
+        </div>
       ) : null}
     </CurrencyProvider>
   );

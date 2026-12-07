@@ -50,7 +50,8 @@ export async function recentPublicEvents(
 export async function activityForRecipient(
   ctx: QueryCtx | MutationCtx,
   room: Doc<"rooms">,
-  recipientKey: string
+  recipientKey: string,
+  subscriberKey?: string
 ) {
   const events = await latestAuditEvents(ctx, room, MAX_PUBLIC_SHARED_AUDIT_EVENTS);
   const cursor = await ctx.db
@@ -71,7 +72,11 @@ export async function activityForRecipient(
       playerIds: event.playerIds,
       createdAt: event.createdAt,
       version: event.version,
-      read: event.version <= lastReadVersion
+      read: event.version <= lastReadVersion,
+      authoredByMe:
+        subscriberKey !== undefined &&
+        event.actorSubscriberKey !== undefined &&
+        event.actorSubscriberKey === subscriberKey
     }));
 
   return {

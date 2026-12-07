@@ -18,6 +18,7 @@ import { useLocalEntryActions, useLocalEntryTracking } from "./useLocalEntry";
 import { useRoomHistory, useRoomHistoryCredentials } from "./useRoomHistory";
 import { useSpectatorSession } from "./useSpectatorSession";
 import { useMarkNotificationsRead, useRoomConnection } from "./useSharedRoom";
+import { useTransactionNotifications } from "./useTransactionNotifications";
 
 export type { LocalEntryDestination } from "./sessionState";
 
@@ -87,14 +88,24 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     setLocalEntryDestination,
     refreshRoomHistory
   });
+  const { alerts: transactionAlerts, unregisterCurrentPush } = useTransactionNotifications(
+    session,
+    transport
+  );
   // Leaving a room (or turning down an invitation) on a device with no local game of its
   // own opens Home, rather than an empty table nobody set up.
   const { leaveGuest: leaveGuestRoom, dismissInvite: dismissGuestInvite } = guest;
   const leaveGuest = useCallback(() => {
+    unregisterCurrentPush();
     const toHome = !hasSavedLocalGame();
     leaveGuestRoom();
     if (toHome) setLocalEntry({ reason: "first_visit", savedGame: null });
-  }, [leaveGuestRoom]);
+  }, [leaveGuestRoom, unregisterCurrentPush]);
+  const { leaveHostDevice: leaveHostRoomDevice } = host;
+  const leaveHostDevice = useCallback(async () => {
+    unregisterCurrentPush();
+    await leaveHostRoomDevice();
+  }, [leaveHostRoomDevice, unregisterCurrentPush]);
   const dismissInvite = useCallback(() => {
     const toHome = !hasSavedLocalGame();
     dismissGuestInvite();
@@ -179,12 +190,13 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     joinGame: guest.joinGame,
     claimSeat: guest.claimSeat,
     endSharing: host.endSharing,
-    leaveHostDevice: host.leaveHostDevice,
+    leaveHostDevice,
     retryRecovery: host.retryRecovery,
     retryUnavailableRoom: host.retryUnavailableRoom,
     continueLocally: host.continueLocally,
     claimHost: hostControls.claimHost,
     markNotificationsRead,
+    transactionAlerts,
     submitGuestTransaction: guest.submitGuestTransaction,
     proposeAgreement: guest.proposeAgreement,
     answerAgreement: guest.answerAgreement,

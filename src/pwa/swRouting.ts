@@ -74,3 +74,48 @@ export function routeRequest(
   if (!url.search && scope.precached.has(url.pathname)) return { kind: "precache", cacheKey: url.pathname };
   return { kind: "bypass" };
 }
+
+export type ParsedPushNotification = {
+  title: string;
+  body: string;
+  tag: string;
+  url: string;
+  kind?: string;
+};
+
+/** Parses a Web Push JSON payload with safe defaults for malformed or empty payloads. */
+export function parsePushPayload(raw: unknown): ParsedPushNotification {
+  const candidate = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const title =
+    typeof candidate.title === "string" && candidate.title.trim()
+      ? candidate.title.trim().slice(0, 140)
+      : "Poker Tracker";
+  const body =
+    typeof candidate.body === "string" && candidate.body.trim()
+      ? candidate.body.trim().slice(0, 280)
+      : "New transaction involving you";
+  const tag =
+    typeof candidate.tag === "string" && candidate.tag.trim()
+      ? candidate.tag.trim().slice(0, 120)
+      : "poker-tracker-transaction";
+  const url =
+    typeof candidate.url === "string" && candidate.url.trim() ? candidate.url.trim() : "/";
+  const kind = typeof candidate.kind === "string" ? candidate.kind : undefined;
+  return { title, body, tag, url, ...(kind ? { kind } : {}) };
+}
+
+/** Resolves a notification click URL strictly within this app's origin. */
+export function resolveNotificationTargetUrl(
+  rawUrl: unknown,
+  scope: { origin: string; base: string }
+): string {
+  const fallback = new URL(scope.base, scope.origin).href;
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
+  try {
+    const resolved = new URL(rawUrl, scope.origin);
+    if (resolved.origin !== scope.origin) return fallback;
+    return resolved.href;
+  } catch {
+    return fallback;
+  }
+}

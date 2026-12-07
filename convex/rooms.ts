@@ -59,6 +59,13 @@ import {
   acknowledgeHostNotificationsForRoom
 } from "./lib/roomNotifications";
 import {
+  prunePushSubscriptionsById,
+  registerGuestPushSubscription as registerGuestPushSubscriptionForRoom,
+  registerHostPushSubscription as registerHostPushSubscriptionForRoom,
+  unregisterGuestPushSubscription as unregisterGuestPushSubscriptionForRoom,
+  unregisterHostPushSubscription as unregisterHostPushSubscriptionForRoom
+} from "./lib/roomPush";
+import {
   agreementResultValidator,
   endResultValidator,
   guestRoomValidator,
@@ -533,6 +540,61 @@ export const acknowledgeGuestNotifications = mutation({
   },
   returns: v.null(),
   handler: acknowledgeGuestNotificationsForRoom
+});
+
+/** Guest: opts this device into Web Push alerts for transactions involving their seat. */
+export const registerGuestPushSubscription = mutation({
+  args: {
+    publicId: v.string(),
+    guestSecret: v.string(),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string()
+  },
+  returns: v.null(),
+  handler: registerGuestPushSubscriptionForRoom
+});
+
+/** Guest: opts this device out of Web Push alerts for this room. */
+export const unregisterGuestPushSubscription = mutation({
+  args: {
+    publicId: v.string(),
+    guestSecret: v.string()
+  },
+  returns: v.null(),
+  handler: unregisterGuestPushSubscriptionForRoom
+});
+
+/** Host: opts this host device into Web Push alerts for transactions involving the host's seat. */
+export const registerHostPushSubscription = mutation({
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string(),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string()
+  },
+  returns: v.null(),
+  handler: registerHostPushSubscriptionForRoom
+});
+
+/** Host: opts this host device out of Web Push alerts for this room. */
+export const unregisterHostPushSubscription = mutation({
+  args: {
+    publicId: v.string(),
+    hostSecret: v.string()
+  },
+  returns: v.null(),
+  handler: unregisterHostPushSubscriptionForRoom
+});
+
+/** Removes expired (404/410) push subscriptions reported by the delivery action. */
+export const prunePushSubscriptions = internalMutation({
+  args: {
+    subscriptionIds: v.array(v.id("roomPushSubscriptions"))
+  },
+  returns: v.null(),
+  handler: prunePushSubscriptionsById
 });
 
 export const end = mutation({

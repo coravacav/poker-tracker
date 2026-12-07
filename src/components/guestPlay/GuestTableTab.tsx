@@ -1,9 +1,10 @@
-import { ArrowUpRight, ChevronRight, Clock, Landmark } from "lucide-react";
+import { ArrowUpRight, Bell, BellRing, ChevronRight, Clock, Landmark } from "lucide-react";
 import { useMemo } from "react";
 import { playerChipMoves } from "../../domain/ledger";
 import type { GameState, Player } from "../../domain/pokerTypes";
 import { playerNameById } from "../../domain/settlement";
 import type { SharedAuditEvent } from "../../session/types";
+import type { TransactionAlertsControl } from "../../session/useTransactionNotifications";
 import { BankSummaryPanel } from "../BankSummary";
 import { ChipKey } from "../ChipKey";
 import { useFormatCurrency } from "../CurrencyContext";
@@ -28,6 +29,7 @@ type GuestTableTabProps = {
   onOpenInbox: () => void;
   onOpenSettle: () => void;
   onOpenAudit: () => void;
+  alerts?: TransactionAlertsControl;
 };
 
 // The guest's table is read-only: its controls are hidden and inert.
@@ -41,9 +43,10 @@ function YouCard({
   netCents,
   cashedOut,
   settleAvailable,
+  alerts,
   onOpenChips,
   onOpenSettle
-}: Pick<GuestTableTabProps, "state" | "me" | "settleAvailable" | "onOpenChips" | "onOpenSettle"> & {
+}: Pick<GuestTableTabProps, "state" | "me" | "settleAvailable" | "alerts" | "onOpenChips" | "onOpenSettle"> & {
   netCents: number;
   cashedOut: boolean;
 }) {
@@ -100,6 +103,18 @@ function YouCard({
         <button className="text-button" type="button" onClick={() => onOpenChips("give")}>
           <ArrowUpRight size={16} aria-hidden="true" /> Give / buy chips
         </button>
+        {alerts?.canEnable ? (
+          <button
+            className={`text-button guest-alerts-toggle ${alerts.enabled ? "is-active" : ""}`}
+            type="button"
+            aria-pressed={alerts.enabled}
+            disabled={alerts.pending}
+            onClick={() => void alerts.toggleAlerts()}
+          >
+            {alerts.enabled ? <BellRing size={16} aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />}
+            {alerts.enabled ? "Transaction alerts on" : "Transaction alerts"}
+          </button>
+        ) : null}
       </div>
     </section>
   );
@@ -122,7 +137,8 @@ export function GuestTableTab({
   onOpenChips,
   onOpenInbox,
   onOpenSettle,
-  onOpenAudit
+  onOpenAudit,
+  alerts
 }: GuestTableTabProps) {
   return (
     <div className="play-mode guest-table-tab">
@@ -135,6 +151,7 @@ export function GuestTableTab({
             netCents={summaryByPlayerId.get(me.id)?.netCents ?? 0}
             cashedOut={cashedOutPlayerIds.has(me.id)}
             settleAvailable={settleAvailable}
+            alerts={alerts}
             onOpenChips={onOpenChips}
             onOpenSettle={onOpenSettle}
           />

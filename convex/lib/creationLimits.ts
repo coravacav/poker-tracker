@@ -32,7 +32,9 @@ export const creationLimiter = new RateLimiter(components.rateLimiter, {
   // Transaction requests per guest (keyed by guest) for the host to review.
   // At most 25 wait at once anyway; 30 at once, then 60/hour, bounds the
   // rows a submit-and-reject loop can create.
-  guestTransactionRequest: { kind: "token bucket", rate: 60, period: HOUR, capacity: 30 }
+  guestTransactionRequest: { kind: "token bucket", rate: 60, period: HOUR, capacity: 30 },
+  // Web Push subscription updates per participant device in a room.
+  pushSubscriptionUpdate: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 }
 });
 
 /**
