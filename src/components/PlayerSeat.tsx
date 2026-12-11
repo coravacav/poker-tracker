@@ -16,6 +16,7 @@ import type { Player, PlayerLedgerSummary } from "../domain/pokerTypes";
 type PlayerSeatProps = {
   /** Whether the player's final chip count is recorded, which makes their net a result. */
   cashedOut?: boolean;
+  cinematic?: boolean;
   compactView?: boolean;
   layoutEditing?: boolean;
   player: Player;
@@ -23,6 +24,7 @@ type PlayerSeatProps = {
   /** The viewing guest's own seat, marked "You". */
   isYou?: boolean;
   readOnly: boolean;
+  recentlyUpdated?: boolean;
   summary?: PlayerLedgerSummary;
   onBuyIn: (player: Player) => void;
   onCashOut: (player: Player) => void;
@@ -33,12 +35,14 @@ type PlayerSeatProps = {
 
 export function PlayerSeat({
   cashedOut = false,
+  cinematic = false,
   compactView = false,
   layoutEditing = false,
   player,
   hideActions = false,
   isYou = false,
   readOnly,
+  recentlyUpdated = false,
   summary,
   onBuyIn,
   onCashOut,
@@ -83,7 +87,17 @@ export function PlayerSeat({
   return (
     <article
       ref={setSeatNodeRef}
-      className={`player-seat ${compactView ? "is-compact" : ""} ${hideActions ? "is-view-only" : ""} ${isYou ? "is-you" : ""}`}
+      className={[
+        "player-seat",
+        compactView ? "is-compact" : "",
+        hideActions ? "is-view-only" : "",
+        isYou ? "is-you" : "",
+        cinematic ? "is-cinematic" : "",
+        cashedOut ? "is-cashed-out" : "",
+        recentlyUpdated ? "is-recently-updated" : ""
+      ]
+        .filter(Boolean)
+        .join(" ")}
       style={{
         transform: CSS.Translate.toString(seatDrag.transform)
       }}
@@ -119,6 +133,7 @@ export function PlayerSeat({
       <div className="seat-name-row">
         <h3>{player.name}</h3>
         {isYou ? <span className="seat-you-badge">You</span> : null}
+        {cinematic && cashedOut ? <span className="seat-cashed-out-badge">Out</span> : null}
         {!layoutEditing && !hideActions ? (
           <button
             className="icon-button"

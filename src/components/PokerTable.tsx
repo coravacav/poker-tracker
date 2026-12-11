@@ -1,6 +1,6 @@
 import { DndContext } from "@dnd-kit/core";
 import { useMemo, useState } from "react";
-import type { Dispatch } from "react";
+import type { CSSProperties, Dispatch, ReactNode } from "react";
 import { centsToInputValue } from "../domain/money";
 import type {
   Player,
@@ -31,8 +31,13 @@ type PokerTableProps = {
   bankBalanceCents: number;
   /** Players whose final chip count is recorded. */
   cashedOutPlayerIds: ReadonlySet<PlayerId>;
+  /** Fullscreen table-display mode: hides toolbar/seat actions and scales up cleanly. */
+  cinematic?: boolean;
+  cinematicScale?: number;
+  cinematicTableSize?: { width: number; height: number };
   defaultBuyInCents: number;
   dispatch: Dispatch<GameAction>;
+  feltCenter?: ReactNode;
   hideActions?: boolean;
   layoutEditing: boolean;
   onCompactViewChange?: (compactView: boolean) => void;
@@ -41,6 +46,8 @@ type PokerTableProps = {
   tableSeatPlacements: TableSeatPlacement[];
   tableShape: TableShape;
   summaryByPlayerId: Map<PlayerId, PlayerLedgerSummary>;
+  /** Seats whose balances just changed, highlighted briefly in cinematic view. */
+  updatedPlayerIds?: ReadonlySet<PlayerId>;
   /** A seated guest's own player, marked "You". */
   youPlayerId?: PlayerId;
 };
@@ -49,8 +56,12 @@ export function PokerTable({
   activePlayers,
   bankBalanceCents,
   cashedOutPlayerIds,
+  cinematic = false,
+  cinematicScale,
+  cinematicTableSize,
   defaultBuyInCents,
   dispatch,
+  feltCenter,
   layoutEditing,
   hideActions = false,
   onCompactViewChange,
@@ -59,6 +70,7 @@ export function PokerTable({
   tableSeatPlacements,
   tableShape,
   summaryByPlayerId,
+  updatedPlayerIds,
   youPlayerId
 }: PokerTableProps) {
   const [transferDraft, setTransferDraft] = useState<TransferDraft | null>(null);
@@ -81,7 +93,9 @@ export function PokerTable({
     [tableSeatPlacements]
   );
   const { compactView, panelRef } = useCompactView(layoutMetrics.minWidthPx, onCompactViewChange);
-  const effectiveLayoutEditing = layoutEditing && !compactView;
+  const effectiveReadOnly = readOnly || cinematic;
+  const effectiveHideActions = hideActions || cinematic;
+  const effectiveLayoutEditing = !cinematic && layoutEditing && !compactView;
   const insertionTargets = useMemo(
     () => buildInsertionTargets(tableShape, tableSeatPlacements),
     [tableSeatPlacements, tableShape]
@@ -157,9 +171,9 @@ export function PokerTable({
       activePlayers,
       compactView,
       dispatch,
-      layoutEditing,
+      layoutEditing: effectiveLayoutEditing,
       playerBySeatIndex,
-      readOnly,
+      readOnly: effectiveReadOnly,
       openTransfer,
       snapshotPlayerSeatRects
     });
@@ -222,27 +236,58 @@ export function PokerTable({
     "poker-table",
     tableShapeClass,
     compactView ? "is-player-list" : "",
+    cinematic && !compactView ? "is-cinematic" : "",
     effectiveLayoutEditing ? "is-layout-editing" : "",
     activeDragType === "seat" ? "is-seat-dragging" : ""
   ]
     .filter(Boolean)
     .join(" ");
 
+  const tableStyle: (CSSProperties & { "--cinema-scale"?: string }) | undefined = compactView
+    ? undefined
+    : cinematic
+      ? {
+          "--cinema-scale": String(cinematicScale ?? 1),
+          ...(cinematicTableSize
+            ? {
+                width: `${cinematicTableSize.width}px`,
+                height: `${cinematicTableSize.height}px`,
+                minWidth: 0,
+                minHeight: 0
+              }
+            : {
+                minWidth: `${layoutMetrics.minWidthPx}px`,
+                minHeight: `${layoutMetrics.minHeightPx}px`
+              })
+        }
+      : {
+          minWidth: `${layoutMetrics.minWidthPx}px`,
+          minHeight: `${layoutMetrics.minHeightPx}px`
+        };
+
   return (
     <section
       ref={panelRef}
-      className={`poker-table-panel ${compactView ? "is-player-list-view" : ""}`}
+      className={[
+        "poker-table-panel",
+        compactView ? "is-player-list-view" : "",
+        cinematic && !compactView ? "is-cinematic" : ""
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
-      <TableToolbar
-        compactView={compactView}
-        layoutEditing={effectiveLayoutEditing}
-        readOnly={readOnly}
-        playerCount={activePlayers.length}
-        tableShape={tableShape}
-        defaultBuyInCents={defaultBuyInCents}
-        dispatch={dispatch}
-        onArrange={arrangePlayers}
-      />
+      {!cinematic ? (
+        <TableToolbar
+          compactView={compactView}
+          layoutEditing={effectiveLayoutEditing}
+          readOnly={effectiveReadOnly}
+          playerCount={activePlayers.length}
+          tableShape={tableShape}
+          defaultBuyInCents={defaultBuyInCents}
+          dispatch={dispatch}
+          onArrange={arrangePlayers}
+        />
+      ) : null}
 
       <DndContext
         sensors={sensors}
@@ -255,18 +300,15 @@ export function PokerTable({
           className={tableClassName}
           role="group"
           aria-label={compactView ? "Players" : "Poker seating"}
-          style={
-            compactView
-              ? undefined
-              : {
-                  minWidth: `${layoutMetrics.minWidthPx}px`,
-                  minHeight: `${layoutMetrics.minHeightPx}px`
-                }
-          }
+          style={tableStyle}
         >
           <div className="felt-center">
-            <span>{activePlayers.length}</span>
-            <small>players</small>
+            {feltCenter ?? (
+              <>
+                <span>{activePlayers.length}</span>
+                <small>players</small>
+              </>
+            )}
           </div>
           {effectiveLayoutEditing
             ? insertionTargets.map((target) => (
@@ -280,13 +322,15 @@ export function PokerTable({
               <SeatSlot
                 key={slot.seatIndex}
                 cashedOut={player ? cashedOutPlayerIds.has(player.id) : false}
+                cinematic={cinematic && !compactView}
                 compactView={compactView}
                 layoutEditing={effectiveLayoutEditing}
                 isSeatDragging={activeDragType === "seat"}
                 player={player}
-                hideActions={hideActions}
+                hideActions={effectiveHideActions}
                 isYou={player !== undefined && player.id === youPlayerId}
-                readOnly={readOnly}
+                readOnly={effectiveReadOnly}
+                recentlyUpdated={player ? (updatedPlayerIds?.has(player.id) ?? false) : false}
                 slot={slot}
                 summary={player ? summaryByPlayerId.get(player.id) : undefined}
                 onBuyIn={handleBuyIn}

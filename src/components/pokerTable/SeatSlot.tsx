@@ -13,6 +13,7 @@ function positionFor(slot: TableSeatSlot): CSSProperties {
 
 type SeatSlotProps = {
   cashedOut: boolean;
+  cinematic?: boolean;
   compactView: boolean;
   layoutEditing: boolean;
   isSeatDragging: boolean;
@@ -20,6 +21,7 @@ type SeatSlotProps = {
   hideActions: boolean;
   isYou?: boolean;
   readOnly: boolean;
+  recentlyUpdated?: boolean;
   slot: TableSeatSlot;
   summary?: PlayerLedgerSummary;
   onBuyIn: (player: Player) => void;
@@ -31,6 +33,7 @@ type SeatSlotProps = {
 
 export function SeatSlot({
   cashedOut,
+  cinematic = false,
   compactView,
   layoutEditing,
   isSeatDragging,
@@ -38,6 +41,7 @@ export function SeatSlot({
   hideActions,
   isYou = false,
   readOnly,
+  recentlyUpdated = false,
   slot,
   summary,
   onBuyIn,
@@ -60,12 +64,14 @@ export function SeatSlot({
       {player ? (
         <PlayerSeat
           cashedOut={cashedOut}
+          cinematic={cinematic}
           compactView={compactView}
           layoutEditing={layoutEditing}
           player={player}
           hideActions={hideActions}
           isYou={isYou}
           readOnly={readOnly}
+          recentlyUpdated={recentlyUpdated}
           summary={summary}
           onBuyIn={onBuyIn}
           onCashOut={onCashOut}

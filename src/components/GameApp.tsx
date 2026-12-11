@@ -1,5 +1,5 @@
-import { BellRing, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { BellRing, Tv, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode } from "react";
 import { AppShell, type AppMode } from "./AppShell";
 import { CurrencyProvider } from "./CurrencyContext";
@@ -10,7 +10,7 @@ import { formatCurrency } from "../domain/money";
 import { buyInToAllConfirmation } from "../domain/quickEntry";
 import { describeRecentTransactionAction } from "../domain/recentTransactionAction";
 import { validateTransaction } from "../domain/validation";
-import type { RoomHistoryProjection, SharedActivity } from "../session/types";
+import type { HostDevice, RoomHistoryProjection, SharedActivity } from "../session/types";
 import type { TransactionAlertsControl } from "../session/useTransactionNotifications";
 import type { GameAction } from "../state/gameReducer";
 import { createId } from "../state/seedGame";
@@ -25,6 +25,9 @@ import { useLedgerOverview } from "./gameApp/useLedgerOverview";
 // without the table and drag code. Play is preloaded as soon as a game screen
 // is coming (see preloadPlayMode); the rest once the browser is idle.
 const PlayMode = lazyWithPreload(() => import("./gameApp/PlayMode").then((module) => module.PlayMode));
+const CinematicTableView = lazyWithPreload(() =>
+  import("./gameApp/CinematicTableView").then((module) => module.CinematicTableView)
+);
 const SetupMode = lazyWithPreload(() => import("./gameApp/SetupMode").then((module) => module.SetupMode));
 const CashOutMode = lazyWithPreload(() => import("./CashOutMode").then((module) => module.CashOutMode));
 const SettleMode = lazyWithPreload(() => import("./gameApp/SettleMode").then((module) => module.SettleMode));
@@ -47,6 +50,7 @@ export function preloadGameApp(): Promise<unknown> {
   return Promise.all(
     [
       PlayMode,
+      CinematicTableView,
       SetupMode,
       CashOutMode,
       SettleMode,
@@ -60,7 +64,9 @@ export function preloadGameApp(): Promise<unknown> {
 }
 
 /** Starts loading Play, the main screen of every game; safe to call repeatedly. */
-export const preloadPlayMode = PlayMode.preload;
+export function preloadPlayMode(): Promise<unknown> {
+  return Promise.all([PlayMode.preload(), CinematicTableView.preload()]);
+}
 
 function modeFallback(label: string) {
   return <p className="muted" role="status">Loading {label}…</p>;
@@ -71,6 +77,13 @@ type GameAppProps = {
   dispatch: Dispatch<GameAction>;
   forcedReadOnly: boolean;
   hostingSharedRoom?: boolean;
+  /** Whether the zoomed cinematic table display can be shown (active shared room, not recovery/ended). */
+  cinematicAvailable?: boolean;
+  /** Paired host devices controlling this primary host PC remotely (triggers cinematic table view). */
+  remoteHostDevices?: HostDevice[];
+  roomConnected?: boolean;
+  duplicateController?: boolean;
+  onClaimHost?: () => void;
   syncPending?: boolean;
   guest: boolean;
   /** A guest's own seat and the seats they could take (shared rooms that have seats). */
@@ -99,6 +112,11 @@ export function GameApp({
   dispatch,
   forcedReadOnly,
   hostingSharedRoom = false,
+  cinematicAvailable = false,
+  remoteHostDevices = [],
+  roomConnected = true,
+  duplicateController = false,
+  onClaimHost,
   syncPending = false,
   guest,
   guestSeat,
@@ -127,6 +145,24 @@ export function GameApp({
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
   const [compactPlayerView, setCompactPlayerView] = useState(false);
+  const [cinematicPreference, setCinematicPreference] = useState<"auto" | "on" | "off">("auto");
+  const phoneControlled = !guest && remoteHostDevices.length > 0;
+  const prevPhoneControlledRef = useRef(false);
+
+  // Automatically enter cinematic table display when a phone pairs as host, and restore full
+  // controls automatically if all paired host devices disconnect.
+  useEffect(() => {
+    if (phoneControlled && !prevPhoneControlledRef.current) {
+      setCinematicPreference("auto");
+      setLayoutEditing(false);
+      setTransactionDrawerOpen(false);
+      setAuditDrawerOpen(false);
+      setMode((current) => (current === "setup" ? "play" : current));
+    } else if (!phoneControlled && prevPhoneControlledRef.current) {
+      setCinematicPreference((current) => (current === "on" ? current : "auto"));
+    }
+    prevPhoneControlledRef.current = phoneControlled;
+  }, [phoneControlled]);
   // A seated guest's Chips draft (Edit & resend, or a shortcut from Table) and the note Inbox opens with.
   // The draft and its request ids live here, not in the tab, so a retry after
   // switching tabs is the same entry with the same id.
@@ -159,6 +195,18 @@ export function GameApp({
   const activeMode: AppMode = peer
     ? mode === "setup" || mode === "cash_out" || (mode === "settle" && !settleAvailable) ? "play" : mode
     : mode === "chips" || mode === "inbox" ? "play" : mode;
+  const canUseCinematic = !guest && !compactPlayerView && cinematicAvailable;
+  const cinematicMode =
+    canUseCinematic &&
+    activeMode === "play" &&
+    (cinematicPreference === "on" || (cinematicPreference === "auto" && phoneControlled));
+
+  useEffect(() => {
+    if (!cinematicMode) return;
+    setLayoutEditing(false);
+    setTransactionDrawerOpen(false);
+    setAuditDrawerOpen(false);
+  }, [cinematicMode]);
 
   function addTransaction(transaction: Transaction): boolean {
     if (readOnly) {
@@ -294,6 +342,24 @@ export function GameApp({
   return (
     <CurrencyProvider currencyCode={state.settings.currencyCode}>
       <AppShell
+        cinematic={cinematicMode}
+        headerAction={
+          canUseCinematic && hostingSharedRoom && !cinematicMode ? (
+            <button
+              className="cinematic-enter-button"
+              type="button"
+              aria-label="Enter cinematic table view"
+              title="Zoomed table display with minimal controls"
+              onClick={() => {
+                setCinematicPreference("on");
+                changeMode("play");
+              }}
+            >
+              <Tv size={15} aria-hidden="true" />
+              <span>Table view</span>
+            </button>
+          ) : null
+        }
         cashOut={
           <LazyBoundary key="cash_out" fallback={modeFallback("Cash Out")}>
             <CashOutMode
@@ -442,6 +508,32 @@ export function GameApp({
               onOpenSettle={() => changeMode("settle")}
               onOpenAudit={() => setAuditDrawerOpen(true)}
               alerts={transactionAlerts}
+            />
+          </LazyBoundary>
+        ) : cinematicMode ? (
+          <LazyBoundary key="cinematic_play" fallback={modeFallback("Table view")}>
+            <CinematicTableView
+              state={state}
+              dispatch={dispatch}
+              title={title}
+              activePlayers={activePlayers}
+              bankSummary={bankSummary}
+              cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
+              imbalanceCents={imbalanceCents}
+              summaryByPlayerId={midGameSummaryByPlayerId}
+              settlementReady={settlementReady}
+              sharedActivity={sharedActivity}
+              remoteHostDevices={remoteHostDevices}
+              connected={roomConnected}
+              duplicateController={duplicateController}
+              onClaimHost={onClaimHost}
+              sessionNotice={notice ?? sessionNotice ?? sessionStatus}
+              onCompactViewChange={handleCompactPlayerViewChange}
+              onExitCinematic={() => setCinematicPreference("off")}
+              onOpenSettlement={() => {
+                setCinematicPreference("off");
+                changeMode("settle");
+              }}
             />
           </LazyBoundary>
         ) : (

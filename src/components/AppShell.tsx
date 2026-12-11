@@ -19,6 +19,8 @@ export type GuestTabs = {
 };
 
 type AppShellProps = {
+  cinematic?: boolean;
+  headerAction?: ReactNode;
   hideLayoutEditing?: boolean;
   layoutEditing: boolean;
   layoutEditingDisabled: boolean;
@@ -155,8 +157,10 @@ function RecentTransactionUndoButton({
 export function AppShell({
   cashOut,
   chips,
+  cinematic = false,
   guest = false,
   guestTabs,
+  headerAction,
   inbox,
   ledgerLabel = "Local ledger",
   title,
@@ -191,6 +195,16 @@ export function AppShell({
               ? inbox
               : play;
 
+  if (cinematic) {
+    return (
+      <div className="app-shell is-cinematic">
+        <main className="app-main app-main-play" aria-label="Cinematic table display">
+          {play}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={`app-shell ${guestTabs ? "has-guest-tabs" : ""} ${topBanner ? "has-top-banner" : ""}`}>
       <header className="app-header">
@@ -204,6 +218,7 @@ export function AppShell({
           </button>
         ) : null}
         {sessionControls}
+        {headerAction}
         <PwaControls />
         {notifications}
         <nav className="app-nav" aria-label="Poker tracker modes">

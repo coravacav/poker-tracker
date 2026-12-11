@@ -1,0 +1,528 @@
+/* Cinematic broadcast table display when a host PC/TV is controlled remotely by phone. */
+
+.app-shell.is-cinematic {
+  grid-template-rows: minmax(0, 1fr);
+  background: #07120e;
+}
+
+.app-shell.is-cinematic .app-main {
+  padding: 0;
+  overflow: hidden;
+}
+
+.cinematic-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  color: #edf6f1;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 48%, rgba(22, 108, 72, 0.28), transparent 68%),
+    radial-gradient(circle at 50% 0%, rgba(255, 222, 150, 0.06), transparent 45%),
+    linear-gradient(180deg, #091611 0%, #06100c 100%);
+}
+
+/* Slim, translucent top HUD that stays out of the table's way. */
+.cinematic-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 20px 4px;
+  z-index: 10;
+}
+
+.cinematic-hud-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cinematic-hud-brand h1 {
+  margin: 0;
+  color: #f4faf6;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cinematic-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  border: 1px solid rgba(164, 214, 188, 0.22);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: #b7e4cc;
+  background: rgba(14, 42, 31, 0.72);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.cinematic-status-pill.is-warning {
+  border-color: rgba(245, 185, 66, 0.48);
+  color: #ffd983;
+  background: rgba(68, 46, 12, 0.72);
+}
+
+.cinematic-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4ce09a;
+  box-shadow: 0 0 0 0 rgba(76, 224, 154, 0.65);
+  animation: cinematic-pulse-dot 2.4s ease-out infinite;
+}
+
+.cinematic-inline-action {
+  margin-left: 4px;
+  border: 1px solid rgba(255, 217, 131, 0.5);
+  border-radius: 999px;
+  padding: 2px 9px;
+  color: #16120a;
+  background: #ffd983;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.cinematic-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.78;
+  transition: opacity 160ms ease;
+}
+
+.cinematic-hud:hover .cinematic-hud-actions,
+.cinematic-hud:focus-within .cinematic-hud-actions {
+  opacity: 1;
+}
+
+.cinematic-pill-button,
+.cinematic-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  border: 1px solid rgba(196, 224, 210, 0.2);
+  border-radius: 999px;
+  color: #e4f2ea;
+  background: rgba(15, 31, 25, 0.76);
+  backdrop-filter: blur(10px);
+}
+
+.cinematic-pill-button {
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.cinematic-pill-button:hover {
+  border-color: rgba(196, 224, 210, 0.42);
+  background: rgba(24, 48, 39, 0.92);
+}
+
+.cinematic-pill-button.cinematic-icon-pill {
+  padding: 5px 10px;
+}
+
+.cinematic-pill-button.is-highlight {
+  border-color: rgba(76, 224, 154, 0.6);
+  color: #062114;
+  background: #53e29e;
+  font-weight: 800;
+  opacity: 1;
+}
+
+.cinematic-pill-button.is-highlight:hover {
+  background: #6ee9ae;
+}
+
+.cinematic-zoom-group {
+  overflow: hidden;
+  padding: 0 2px;
+}
+
+.cinematic-zoom-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 32px;
+  border: 0;
+  padding: 0 7px;
+  color: inherit;
+  background: transparent;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinematic-zoom-group button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cinematic-zoom-readout {
+  min-width: 44px;
+}
+
+.cinematic-notice {
+  justify-self: center;
+  border: 1px solid rgba(245, 185, 66, 0.42);
+  border-radius: 999px;
+  padding: 5px 14px;
+  color: #ffd983;
+  background: rgba(68, 46, 12, 0.76);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* Full-bleed centered poker table stage. */
+.cinematic-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  padding: 8px 16px 10px;
+  overflow: hidden;
+}
+
+.poker-table-panel.is-cinematic {
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.poker-table.is-cinematic {
+  --cinema-scale: 1;
+  margin: 0;
+  border: calc(12px * min(var(--cinema-scale), 1.45)) solid #4b3123;
+  background:
+    radial-gradient(ellipse 68% 62% at 50% 48%, rgba(44, 168, 118, 0.34), transparent 72%),
+    radial-gradient(ellipse at center, #136d4a 0%, #0d5237 72%, #083b27 100%);
+  box-shadow:
+    0 0 0 2px rgba(255, 219, 168, 0.14),
+    0 28px 72px rgba(0, 0, 0, 0.65),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.28),
+    inset 0 0 42px rgba(0, 0, 0, 0.36);
+}
+
+/* Subtle inner casino betting-line ring on the felt. */
+.poker-table.is-cinematic::before {
+  position: absolute;
+  inset: calc(20px * min(var(--cinema-scale), 1.35));
+  border: 1.5px solid rgba(255, 240, 200, 0.16);
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+
+.poker-table.is-cinematic.layout-rectangle {
+  border-radius: 24px;
+}
+
+.poker-table.is-cinematic.layout-rectangle::before {
+  border-radius: 14px;
+}
+
+/* Broadcast felt centerpiece: In Play + player count + buy-in. */
+.poker-table.is-cinematic .felt-center {
+  width: auto;
+  height: auto;
+  min-width: calc(176px * var(--cinema-scale));
+  padding: calc(12px * var(--cinema-scale)) calc(24px * var(--cinema-scale));
+  border: 1px solid rgba(255, 236, 194, 0.22);
+  border-radius: calc(22px * var(--cinema-scale));
+  background: rgba(4, 28, 19, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(6px);
+}
+
+.cinematic-felt-center {
+  display: grid;
+  justify-items: center;
+  gap: calc(2px * var(--cinema-scale));
+  text-align: center;
+}
+
+.cinematic-pot-label {
+  color: rgba(214, 242, 227, 0.72);
+  font-size: calc(0.68rem * var(--cinema-scale));
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.cinematic-pot-amount {
+  color: #fff6dc;
+  font-size: calc(1.95rem * var(--cinema-scale));
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+.cinematic-pot-meta {
+  color: rgba(216, 240, 227, 0.8);
+  font-size: calc(0.76rem * var(--cinema-scale));
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cinematic-pot-imbalance {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: calc(4px * var(--cinema-scale));
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: #ffd983;
+  background: rgba(68, 46, 12, 0.78);
+  font-size: calc(0.72rem * var(--cinema-scale));
+  font-weight: 800;
+}
+
+/* Zoomed, high-contrast glass seat cards with zero control clutter. */
+.poker-table.is-cinematic .seat-slot {
+  width: calc(152px * var(--cinema-scale));
+}
+
+.player-seat.is-cinematic {
+  min-height: 0;
+  border: 1px solid rgba(206, 236, 220, 0.22);
+  border-radius: calc(12px * min(var(--cinema-scale), 1.4));
+  padding: calc(10px * var(--cinema-scale)) calc(12px * var(--cinema-scale));
+  color: #f3faf6;
+  background: rgba(11, 24, 19, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 14px 32px rgba(0, 0, 0, 0.44);
+  backdrop-filter: blur(10px);
+  transition:
+    border-color 260ms ease,
+    box-shadow 260ms ease,
+    transform 260ms ease;
+}
+
+.player-seat.is-cinematic .seat-name-row {
+  align-items: center;
+  gap: calc(6px * var(--cinema-scale));
+}
+
+.player-seat.is-cinematic h3 {
+  color: #f5fbf8;
+  font-size: calc(1.04rem * var(--cinema-scale));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.player-seat.is-cinematic .seat-net {
+  margin-top: calc(4px * var(--cinema-scale));
+  font-size: calc(1.02rem * var(--cinema-scale));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.player-seat.is-cinematic .seat-net.positive {
+  color: #5ce6a2;
+}
+
+.player-seat.is-cinematic .seat-net.negative {
+  color: #ff857a;
+}
+
+.player-seat.is-cinematic .seat-net.neutral {
+  color: #c3d9ce;
+}
+
+.player-seat.is-cinematic.is-cashed-out {
+  border-color: rgba(180, 206, 193, 0.18);
+  background: rgba(11, 20, 17, 0.78);
+}
+
+.seat-cashed-out-badge {
+  flex: none;
+  border: 1px solid rgba(196, 224, 210, 0.25);
+  border-radius: 999px;
+  padding: 1px calc(6px * var(--cinema-scale));
+  color: #b4cec1;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: calc(0.64rem * var(--cinema-scale));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.player-seat.is-cinematic.is-recently-updated {
+  border-color: rgba(255, 218, 122, 0.85);
+  box-shadow:
+    0 0 0 3px rgba(255, 218, 122, 0.24),
+    0 16px 36px rgba(0, 0, 0, 0.52);
+  animation: cinematic-seat-flash 1.8s ease-out;
+}
+
+/* Slim bottom bar: latest live activity ticker + compact chip key pills. */
+.cinematic-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 20px 12px;
+  min-height: 44px;
+}
+
+.cinematic-ticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 60%;
+  border: 1px solid rgba(196, 224, 210, 0.16);
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: #dceee4;
+  background: rgba(12, 26, 21, 0.76);
+  font-size: 0.84rem;
+  font-weight: 650;
+  backdrop-filter: blur(8px);
+  animation: cinematic-ticker-in 260ms ease-out;
+}
+
+.cinematic-ticker-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffd983;
+}
+
+.cinematic-ticker-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cinematic-ticker time {
+  flex: none;
+  color: rgba(196, 224, 210, 0.65);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinematic-chip-strip {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  overflow-x: auto;
+}
+
+.cinematic-chip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(196, 224, 210, 0.18);
+  border-radius: 999px;
+  padding: 5px 11px 5px 8px;
+  color: #e6f4ec;
+  background: rgba(12, 26, 21, 0.76);
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cinematic-chip-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+/* Header button to re-enter cinematic display mode when exiting to full controls. */
+.cinematic-enter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border: 1px solid var(--green-border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: var(--green);
+  background: var(--green-soft);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cinematic-enter-button:hover {
+  filter: brightness(0.96);
+}
+
+@keyframes cinematic-pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(76, 224, 154, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(76, 224, 154, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(76, 224, 154, 0);
+  }
+}
+
+@keyframes cinematic-seat-flash {
+  0% {
+    transform: scale(1.04);
+  }
+  40% {
+    transform: scale(1.015);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes cinematic-ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-live-dot,
+  .player-seat.is-cinematic.is-recently-updated,
+  .cinematic-ticker {
+    animation: none;
+  }
+}

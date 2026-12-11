@@ -260,7 +260,8 @@ function HostDevicesPanel({
     <div className="host-device-panel">
       <p className="muted">
         Pair your phone or another device as a host. Both devices stay in sync and can edit, approve
-        requests, cash out, and settle at the same time—even after you close your laptop.
+        requests, cash out, and settle at the same time—even after you close your laptop. While your
+        phone is paired, this screen switches to a clean zoomed-in table display automatically.
       </p>
       {showLink && deviceLink ? (
         <div className="host-phone-link" role="group" aria-label="Host device pairing link">

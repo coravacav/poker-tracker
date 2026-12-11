@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { GameApp, preloadGameApp, preloadPlayMode } from "./components/GameApp";
 import type { GuestSeatControls } from "./components/gameApp/GuestSeatPrompt";
@@ -36,9 +36,25 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       session.mode === "recovery_required" ||
       session.mode === "room_unavailable") &&
     Boolean(session.recovery);
+  const isPrimaryHost =
+    session.mode === "hosting" &&
+    (session.room?.currentHostDeviceId ?? session.recovery?.hostDeviceId ?? null) === null;
+  const activeHostedRoom = session.mode === "hosting" && session.room?.status === "active";
+  const remoteHostDevices =
+    activeHostedRoom && isPrimaryHost ? (session.room?.hostDevices ?? []) : [];
+  const phoneControlled = remoteHostDevices.length > 0;
+  const prevPhoneControlledRef = useRef(false);
   useEffect(() => {
     if (!hasHostControls) setShareDialogOpen(true);
   }, [hasHostControls]);
+  useEffect(() => {
+    // Once a host phone pairs with this primary PC, dismiss the Share dialog so the
+    // zoomed-in cinematic table display appears immediately.
+    if (phoneControlled && !prevPhoneControlledRef.current) {
+      setShareDialogOpen(false);
+    }
+    prevPhoneControlledRef.current = phoneControlled;
+  }, [phoneControlled]);
   // Warm the Player History cache (and move it to IndexedDB if needed) so Home and Setup render it without waiting.
   useEffect(() => {
     void loadArchivedGames();
@@ -326,6 +342,15 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       dispatch={gameSession.dispatch}
       forcedReadOnly={gameSession.forcedReadOnly}
       hostingSharedRoom={hostingSharedRoom}
+      cinematicAvailable={activeHostedRoom}
+      remoteHostDevices={remoteHostDevices}
+      roomConnected={session.mode === "hosting" ? session.connected : true}
+      duplicateController={
+        session.mode === "hosting" && session.room?.controllerStatus === "duplicate"
+      }
+      onClaimHost={
+        session.mode === "hosting" ? () => void gameSession.claimHost() : undefined
+      }
       syncPending={gameSession.hostPending}
       guest={gameSession.isGuest}
       guestSeat={guestSeat}
