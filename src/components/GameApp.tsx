@@ -15,6 +15,7 @@ import type { TransactionAlertsControl } from "../session/useTransactionNotifica
 import type { GameAction } from "../state/gameReducer";
 import { createId } from "../state/seedGame";
 import type { GuestSeatControls } from "./gameApp/GuestSeatPrompt";
+import { LazyHandsCheatSheetDrawer } from "./gameApp/lazyHandsCheatSheet";
 import { waitingOnMeCount } from "./guestPlay/agreementText";
 import { createChipsRequestIds } from "./guestPlay/chipsRequestIds";
 import type { ChipsDraft, PeerGuestControls } from "./guestPlay/types";
@@ -55,6 +56,7 @@ export function preloadGameApp(): Promise<unknown> {
       CashOutMode,
       SettleMode,
       AuditDrawer,
+      LazyHandsCheatSheetDrawer,
       TransactionDrawer,
       GuestTableTab,
       ChipsTab,
@@ -143,6 +145,7 @@ export function GameApp({
   const [notice, setNotice] = useState<string | null>(null);
   const [transactionDrawerOpen, setTransactionDrawerOpen] = useState(false);
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
+  const [handsDrawerOpen, setHandsDrawerOpen] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
   const [compactPlayerView, setCompactPlayerView] = useState(false);
   const [cinematicPreference, setCinematicPreference] = useState<"auto" | "on" | "off">("auto");
@@ -157,6 +160,7 @@ export function GameApp({
       setLayoutEditing(false);
       setTransactionDrawerOpen(false);
       setAuditDrawerOpen(false);
+      setHandsDrawerOpen(false);
       setMode((current) => (current === "setup" ? "play" : current));
     } else if (!phoneControlled && prevPhoneControlledRef.current) {
       setCinematicPreference((current) => (current === "on" ? current : "auto"));
@@ -206,6 +210,7 @@ export function GameApp({
     setLayoutEditing(false);
     setTransactionDrawerOpen(false);
     setAuditDrawerOpen(false);
+    setHandsDrawerOpen(false);
   }, [cinematicMode]);
 
   function addTransaction(transaction: Transaction): boolean {
@@ -286,6 +291,7 @@ export function GameApp({
     setPeerNotice(null);
     setTransactionDrawerOpen(false);
     setAuditDrawerOpen(false);
+    setHandsDrawerOpen(false);
     setLayoutEditing(false);
   }
 
@@ -332,6 +338,7 @@ export function GameApp({
         setPeerNotice(null);
         setTransactionDrawerOpen(false);
         setAuditDrawerOpen(false);
+        setHandsDrawerOpen(false);
         setLayoutEditing(false);
       }
     };
@@ -446,6 +453,9 @@ export function GameApp({
         mode={activeMode}
         onLayoutEditingChange={setLayoutEditing}
         onHome={onHome}
+        onOpenHands={() => setHandsDrawerOpen((open) => !open)}
+        onPreloadHands={() => void LazyHandsCheatSheetDrawer.preload().catch(() => undefined)}
+        handsOpen={handsDrawerOpen}
         onModeChange={changeMode}
         onUndoRecentTransaction={(action) =>
           dispatch({
@@ -610,6 +620,12 @@ export function GameApp({
             sharedActivity={sharedActivity}
             setAuditDrawerOpen={setAuditDrawerOpen}
           />
+        </LazyBoundary>
+      ) : null}
+
+      {handsDrawerOpen ? (
+        <LazyBoundary fallback={null}>
+          <LazyHandsCheatSheetDrawer onClose={() => setHandsDrawerOpen(false)} />
         </LazyBoundary>
       ) : null}
 

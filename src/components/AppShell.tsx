@@ -6,6 +6,7 @@ import {
   isRecentTransactionAction
 } from "../domain/recentTransactionAction";
 import type { RecentTransactionAction } from "../domain/recentTransactionAction";
+import { HandsButton } from "./HandsButton";
 import { PwaControls } from "./PwaControls";
 
 /** "chips" and "inbox" are a seated guest's tabs when players confirm each other ("play" is their Table). */
@@ -27,6 +28,9 @@ type AppShellProps = {
   mode: AppMode;
   onLayoutEditingChange: (layoutEditing: boolean) => void;
   onHome?: () => void;
+  onOpenHands?: () => void;
+  onPreloadHands?: () => void;
+  handsOpen?: boolean;
   onModeChange: (mode: AppMode) => void;
   onUndoRecentTransaction: (action: RecentTransactionAction) => void;
   readOnly: boolean;
@@ -171,6 +175,9 @@ export function AppShell({
   mode,
   onLayoutEditingChange,
   onHome,
+  onOpenHands,
+  onPreloadHands,
+  handsOpen = false,
   onModeChange,
   onUndoRecentTransaction,
   play,
@@ -216,6 +223,9 @@ export function AppShell({
           <button className="text-button home-button" type="button" aria-label="Home" onClick={onHome}>
             <Home size={16} /> <span className="home-button-label">Home</span>
           </button>
+        ) : null}
+        {onOpenHands ? (
+          <HandsButton open={handsOpen} onClick={onOpenHands} onPreload={onPreloadHands} />
         ) : null}
         {sessionControls}
         {headerAction}

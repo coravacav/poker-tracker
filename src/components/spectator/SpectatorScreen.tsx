@@ -5,6 +5,9 @@ import type { SpectatorRoomProjection } from "../../session/types";
 import { BankSummaryPanel } from "../BankSummary";
 import { ChipKey } from "../ChipKey";
 import { CurrencyProvider } from "../CurrencyContext";
+import { HandsButton } from "../HandsButton";
+import { LazyBoundary } from "../lazyComponent";
+import { LazyHandsCheatSheetDrawer } from "../gameApp/lazyHandsCheatSheet";
 import { useLedgerOverview } from "../gameApp/useLedgerOverview";
 import { PokerTable } from "../PokerTable";
 import { RoomQrShareButton } from "../SharingControls";
@@ -72,6 +75,7 @@ function SpectatorGame({
   const ended = room.status !== "active";
   const resultsAvailable = ended || settlementReady;
   const [view, setView] = useState<SpectatorView>(() => (ended ? "results" : "table"));
+  const [handsDrawerOpen, setHandsDrawerOpen] = useState(false);
   // When the host ends the game, the results are what watchers came for.
   useEffect(() => {
     if (ended) setView("results");
@@ -89,6 +93,11 @@ function SpectatorGame({
             <h1 title={room.name}>{room.name}</h1>
           </div>
           <div className="spectator-session-controls">
+            <HandsButton
+              open={handsDrawerOpen}
+              onClick={() => setHandsDrawerOpen((open) => !open)}
+              onPreload={() => void LazyHandsCheatSheetDrawer.preload().catch(() => undefined)}
+            />
             <span className="spectator-pill">
               {connected || ended ? <Eye size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
               {status}
@@ -171,6 +180,11 @@ function SpectatorGame({
           )}
         </main>
       </div>
+      {handsDrawerOpen ? (
+        <LazyBoundary fallback={null}>
+          <LazyHandsCheatSheetDrawer onClose={() => setHandsDrawerOpen(false)} />
+        </LazyBoundary>
+      ) : null}
     </CurrencyProvider>
   );
 }
