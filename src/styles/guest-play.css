@@ -876,3 +876,23 @@
 .guest-chips-section h2:focus {
   outline: none;
 }
+
+.host-action-center {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.host-action-center > .host-seat-heading {
+  flex-wrap: wrap;
+}
+
+.host-action-center select {
+  max-width: 100%;
+  font-size: 0.84rem;
+}
+
+.host-action-center summary {
+  cursor: pointer;
+  font-weight: 700;
+}

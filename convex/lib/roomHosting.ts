@@ -8,6 +8,7 @@ import {
 import { normalizeGameState, roomStateError } from "../../src/session/roomProtocol";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { hostAgreements } from "./roomAgreementViews";
 import { cancelRoomAgreements } from "./agreementCleanup";
 import { requireHostControl } from "./hostControl";
 import { hashSecret, sameHash, validIdentifier, validSecret } from "./capabilities";
@@ -384,6 +385,7 @@ export async function setRoomFriendVisibility(
 export async function endRoom(
   ctx: MutationCtx,
   args: {
+    confirmedOutstanding?: string;
     publicId: string;
     hostSecret: string;
     controllerId: string;
@@ -419,6 +421,10 @@ export async function endRoom(
   // Ending changes no entries, so the host may end from any version since its
   // own last write (the room ends at its latest, authoritative state).
   requireHostVersion(room, args.expectedVersion, true);
+  const { outstanding } = await hostAgreements(ctx, room);
+  if (outstanding.token && outstanding.token !== args.confirmedOutstanding) {
+    fail("OUTSTANDING_TRANSACTIONS", "Outstanding transactions changed. Review them before ending sharing.");
+  }
   const endedAt = Date.now();
   await ctx.db.patch(room._id, {
     status: "ended",

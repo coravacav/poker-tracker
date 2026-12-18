@@ -144,3 +144,21 @@ test("keeps Currency under Advanced and shows Chip Value Key without scrolling o
   const setupScroll = await page.locator(".setup-mode").evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(setupScroll, "Setup should fit on one 1440x900 desktop page").toBeLessThanOrEqual(0);
 });
+
+test("a second tab can take control without losing the first buy-in", async ({ page, context }) => {
+  await startGame(page, ["Alex", "Blair"]);
+  await openMode(page, "Play");
+  await buyIn(page, "Alex");
+  const second = await context.newPage();
+  await second.goto("/");
+  const takeover = { name: "Take control here" };
+  await second.getByRole("button", takeover).click();
+  await expect(page.getByRole("button", takeover)).toBeVisible();
+  await second.getByRole("button", { name: /^Continue / }).click();
+  await openMode(second, "Play");
+  await buyIn(second, "Blair");
+  await expect(chipPool(page).getByRole("definition").first()).toHaveText("$40.00");
+  await page.getByRole("button", takeover).click();
+  await expect(second.getByRole("button", takeover)).toBeVisible();
+  await expect(chipPool(page).getByRole("definition").first()).toHaveText("$40.00");
+});

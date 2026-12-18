@@ -1,6 +1,9 @@
 // What guests and the host see of agreements (convex/lib/roomAgreements.ts):
 // a guest's Inbox buckets and the host's Needs you. Every read is indexed and
 // bounded by the per-guest caps in agreementCleanup.ts.
+import { hashSecret } from "./capabilities";
+import { MAX_PENDING_REQUESTS_PER_GUEST } from "./roomGuests";
+import { MAX_ROOM_GUESTS } from "../../src/session/roomProtocol";
 import type { GameState } from "../../src/domain/pokerTypes";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -245,12 +248,25 @@ export async function guestAgreements(ctx: Ctx, room: Doc<"rooms">, guest: Doc<"
 export async function hostAgreements(ctx: Ctx, room: Doc<"rooms">) {
   const state = room.state as GameState;
   const hostSeat = liveHostPlayerId(room);
-  const open = await ctx.db
+  const agreements = (status: "open" | "bounced" | "returned") => ctx.db
     .query("roomAgreements")
     .withIndex("by_room_id_and_status_and_decided_at", (index) =>
-      index.eq("roomId", room._id).eq("status", "open")
+      index.eq("roomId", room._id).eq("status", status)
     )
-    .take(MAX_ROOM_AGREEMENTS_PER_STATUS);
+    .order("desc")
+    .take(MAX_ROOM_AGREEMENTS_PER_STATUS * 2);
+  const [open, disputes, returned, requests] = await Promise.all([
+    agreements("open"), agreements("bounced"), agreements("returned"),
+    ctx.db.query("roomGuestRequests")
+      .withIndex("by_room_id_and_status", (index) => index.eq("roomId", room._id).eq("status", "pending"))
+      .order("desc")
+      .take(MAX_ROOM_GUESTS * MAX_PENDING_REQUESTS_PER_GUEST)
+  ]);
+  // Bind consent to the exact rows and their status, including those beyond the display limit.
+  const groups = [open, disputes, returned, requests];
+  const token = groups.some((rows) => rows.length)
+    ? await hashSecret(JSON.stringify(groups.map((rows) => rows.map((row) => row._id))))
+    : null;
   const answerItems: Array<{ agreement: Agreement; answerAs: "self" | "seat" | "bank" }> = [];
   const waitingItems: Agreement[] = [];
   for (const agreement of open) {
@@ -269,13 +285,14 @@ export async function hostAgreements(ctx: Ctx, room: Doc<"rooms">) {
     .sort(oldestFirst)
     .slice(0, HOST_NEEDS_LIMIT)
     .map((agreement) => agreementView(state, agreement, hostSeat));
-  const bounced = (await ctx.db
-    .query("roomAgreements")
-    .withIndex("by_room_id_and_status_and_decided_at", (index) =>
-      index.eq("roomId", room._id).eq("status", "bounced")
-    )
-    .order("desc")
-    .take(HOST_NEEDS_LIMIT))
+  const bounced = disputes.slice(0, HOST_NEEDS_LIMIT)
     .map((agreement) => agreementView(state, agreement, hostSeat));
-  return { answer, bounced, waiting };
+  return {
+    needsHost: { answer, bounced, waiting },
+    requests: requests.slice(0, HOST_NEEDS_LIMIT),
+    outstanding: {
+      token, requests: requests.length, answer: answerItems.length, waiting: waitingItems.length,
+      bounced: disputes.length, returned: returned.length
+    }
+  };
 }

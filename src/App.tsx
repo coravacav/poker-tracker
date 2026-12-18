@@ -1,5 +1,7 @@
+import { outstandingCounts } from "./components/HostAgreementNeeds";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { gameStatus, LocalRecovery } from "./components/GameStatus";
 import { GameApp, preloadGameApp, preloadPlayMode } from "./components/GameApp";
 import type { GuestSeatControls } from "./components/gameApp/GuestSeatPrompt";
 import type { PeerGuestControls } from "./components/guestPlay/types";
@@ -167,26 +169,35 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
     );
   }
 
+  const { localSave } = gameSession;
+  const localRecovery = session.mode === "local" && (localSave.failed || localSave.readOnly)
+    ? <LocalRecovery save={localSave} state={gameSession.state} />
+    : null;
+  const status = gameStatus(session, localSave, gameSession.guestPending);
   if (session.mode === "local" && gameSession.localEntry) {
     return (
-      <StartPage
-        entry={gameSession.localEntry}
-        friendFeatureAvailable={gameSession.friendFeatureAvailable}
-        friendProfile={gameSession.friendProfile}
-        followedFriends={gameSession.followedFriends}
-        friendActivity={gameSession.friendActivity}
-        friendPending={gameSession.friendPending}
-        friendError={gameSession.friendError}
-        initialFriendCode={gameSession.initialFriendCode}
-        onContinue={gameSession.continueLocalGame}
-        onStartNew={gameSession.startNewLocalGame}
-        onCreateFriendProfile={(displayName) => void gameSession.createFriendProfile(displayName)}
-        onRenameFriendProfile={(displayName) => void gameSession.renameFriendProfile(displayName)}
-        onRotateFriendCode={() => void gameSession.rotateFriendCode()}
-        onAddFriend={(friendCode) => void gameSession.addFriend(friendCode)}
-        onRemoveFriend={gameSession.removeFriend}
-        onJoinFriendRoom={(activity, room) => void gameSession.joinFriendRoom(activity, room)}
-      />
+      <>
+        {localRecovery}
+        <StartPage
+          entry={gameSession.localEntry}
+          startDisabled={localSave.readOnly || localSave.failed}
+          friendFeatureAvailable={gameSession.friendFeatureAvailable}
+          friendProfile={gameSession.friendProfile}
+          followedFriends={gameSession.followedFriends}
+          friendActivity={gameSession.friendActivity}
+          friendPending={gameSession.friendPending}
+          friendError={gameSession.friendError}
+          initialFriendCode={gameSession.initialFriendCode}
+          onContinue={gameSession.continueLocalGame}
+          onStartNew={gameSession.startNewLocalGame}
+          onCreateFriendProfile={(displayName) => void gameSession.createFriendProfile(displayName)}
+          onRenameFriendProfile={(displayName) => void gameSession.renameFriendProfile(displayName)}
+          onRotateFriendCode={() => void gameSession.rotateFriendCode()}
+          onAddFriend={(friendCode) => void gameSession.addFriend(friendCode)}
+          onRemoveFriend={gameSession.removeFriend}
+          onJoinFriendRoom={(activity, room) => void gameSession.joinFriendRoom(activity, room)}
+        />
+      </>
     );
   }
 
@@ -196,7 +207,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
   let guestSeat: GuestSeatControls | undefined;
   let peerGuest: PeerGuestControls | undefined;
   if (session.mode === "local") {
-    sessionControls = <LocalShareButton onShare={() => void gameSession.shareGame()} />;
+    sessionControls = !localRecovery && <LocalShareButton onShare={() => void gameSession.shareGame()} />;
     sessionNotice = session.notice;
   } else if (session.mode === "creating_room") {
     sessionControls = <span className="session-status">Creating room…</span>;
@@ -268,14 +279,14 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
         open={shareDialogOpen}
         onOpenChange={setShareDialogOpen}
         onClaimHost={() => void gameSession.claimHost()}
-        onEnd={() => void gameSession.endSharing()}
+        onEnd={gameSession.endSharing}
         onLeaveHostDevice={() => void gameSession.leaveHostDevice()}
         onRetryRecovery={gameSession.retryRecovery}
         onRetryRoom={gameSession.retryUnavailableRoom}
         onContinueLocally={gameSession.continueLocally}
         onCreateNewShare={() => void gameSession.shareGame()}
         onDecideGuestTransaction={(requestId, decision) =>
-          void gameSession.decideGuestTransaction(requestId, decision)
+          gameSession.decideGuestTransaction(requestId, decision)
         }
         onSetJoiningOpen={(open) => void gameSession.setJoiningOpen(open)}
         onSetFriendVisibility={(visible) => void gameSession.setFriendVisibility(visible)}
@@ -355,7 +366,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       guest={gameSession.isGuest}
       guestSeat={guestSeat}
       peerGuest={peerGuest}
-      topBanner={duplicateControllerBanner}
+      topBanner={localRecovery ?? duplicateControllerBanner}
       ledgerLabel={
         gameSession.isGuest
           ? peerGuest
@@ -368,10 +379,17 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       }
       // A shared room is titled by its game, so a guest (or a host with several rooms) can tell which one this is.
       title={session.mode === "local" ? undefined : gameSession.state.settings.gameName.trim() || undefined}
-      sessionControls={sessionControls}
+      sessionControls={<>
+        {status && <span className="game-status" aria-live="polite">{status}</span>}
+        {sessionControls}
+      </>}
       sessionNotice={sessionNotice}
       sessionStatus={sessionStatus}
       sharedActivity={sharedActivity}
+      cashOutRequests={session.mode === "hosting" && session.room?.status === "active" ? {
+        ...outstandingCounts(session.room),
+        review: () => setShareDialogOpen(true)
+      } : undefined}
       transactionAlerts={gameSession.transactionAlerts}
       onMarkNotificationsRead={gameSession.markNotificationsRead}
       onSubmitGuestTransaction={(transaction) =>
@@ -381,7 +399,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       onTurnOffWatchLink={gameSession.turnOffWatchLink}
       state={gameSession.state}
       initialMode={gameSession.localEntryDestination}
-      onHome={session.mode === "local" ? gameSession.openHome : undefined}
+      onHome={session.mode === "local" && !localSave.failed ? gameSession.openHome : undefined}
     />
   );
 }

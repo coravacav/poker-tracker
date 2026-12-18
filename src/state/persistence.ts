@@ -417,3 +417,19 @@ export function trySaveGameState(state: GameState): boolean {
     return false;
   }
 }
+
+/** Serialize before the final ownership and snapshot checks, even for a large ledger. */
+export function saveLocalSnapshot(
+  state: GameState,
+  expected: string | null | undefined,
+  ownsLease: () => boolean
+): { status: "saved"; raw: string } | { status: "stale" | "failed" } {
+  try {
+    const raw = JSON.stringify(state);
+    if (!ownsLease() || localStorage.getItem(STORAGE_KEY) !== expected) return { status: "stale" };
+    localStorage.setItem(STORAGE_KEY, raw);
+    return { status: "saved", raw };
+  } catch {
+    return { status: "failed" };
+  }
+}

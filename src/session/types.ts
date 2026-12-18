@@ -118,6 +118,14 @@ export type HostRoomProjection = RoomProjection & {
   peerConfirm?: boolean;
   /** Agreements the host answers or settles; absent from older backends. */
   needsHost?: HostAgreementNeeds;
+  outstanding?: {
+    token: string | null;
+    requests: number;
+    answer: number;
+    waiting: number;
+    bounced: number;
+    returned: number;
+  };
   /** Public VAPID key when Web Push is configured on the server. */
   pushPublicKey?: string | null;
   /** Whether this host device is currently subscribed to Web Push for this room. */
@@ -289,6 +297,7 @@ export type HostRecovery = {
   lastKnownVersion: number;
   deploymentUrl?: string;
   endingActionId?: string;
+  confirmedOutstanding?: string;
   /** The watch link's secret while it is on, so the link survives reloads. */
   spectatorSecret?: string;
   /** Present when this device was paired as a secondary dual-host device. */
@@ -609,6 +618,7 @@ export type RoomTransport = {
   }) => Promise<void>;
   claimHost: (publicId: string, hostSecret: string, controllerId: string) => Promise<void>;
   endRoom: (args: {
+    confirmedOutstanding?: string;
     publicId: string;
     hostSecret: string;
     controllerId: string;

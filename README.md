@@ -27,9 +27,9 @@ bun run test
 bun run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs these same checks on every pull request and push to `main`; it needs no Convex secrets.
+CI (`.github/workflows/ci.yml`) runs these checks, lint and the local-game Playwright suite on every pull request and push to `main`. The sharing suite runs separately on a developer machine with Convex configured.
 
-Browser tests (Playwright, local only, not in CI) drive the real app in Chromium on a desktop and an emulated Pixel 7:
+Run the browser tests in Chromium on a desktop and an emulated Pixel 7 with these commands.
 
 ```sh
 bunx playwright install chromium   # once
@@ -49,6 +49,26 @@ If a deployment is already configured, regenerate types with `bun run convex:cod
 Neither `VITE_CONVEX_URL` nor `CONVEX_DEPLOYMENT` is a host or guest room credential. Do not commit `.env.local`, deploy keys, VAPID private keys, or room capabilities.
 
 ## Local and shared behavior
+
+### Local saves and multiple tabs
+
+The active tab shows the last successful save time. If autosave fails, keep the tab open, download a backup of the current game and retry the save. The browser may warn before unloading unsaved changes.
+
+Other tabs follow the saved game in read-only mode. **Take control here** transfers editing to the selected tab and loads the latest saved copy. Back up unsaved edits first. The editor renews a 60-second lease so another tab can recover control after a crash.
+
+### Investigating a chip discrepancy
+
+Open **Cash Out → Reconcile chips** to compare the expected pool with earlier payouts and current counts. Select a player to review a missing final count. Check recent purchases and corrections before adjusting the bank. Transfers change who holds the chips while keeping the table total unchanged.
+
+Buy-ins record value only. If you know how many chips of each color were issued, enter the net quantities for a temporary comparison. Leaving Cash Out clears those entries. When a payout lacks a color breakdown, the panel shows known counts and leaves the color differences blank.
+
+### Reviewing requests before stopping sharing
+
+Open the sharing dialog's **Action center** to review guest requests, approvals, disputes, entries waiting on other players and recent activity. You can also open it from **Reconcile chips**.
+
+If unresolved entries remain, **Stop sharing** offers **Review** or **End anyway**. Ending rejects pending requests and cancels unresolved entries. Recorded transactions stay in the ledger. If new requests arrive before the server processes the confirmation, review the updated list and confirm again.
+
+### Storage and identity
 
 - Local games use `poker-tracker:v1:current-game` in `localStorage`. Schema v6 adds a stable `localGameId`; older saves migrate in place.
 - Player History lives in IndexedDB (database `poker-tracker`, store `archivedGames`): one record per game keyed by its `localGameId`, indexed by archive time, keeping the newest 500 games. The old single `poker-tracker:v1:game-archive` localStorage key is moved over once; the key is removed only after the IndexedDB write commits, re-running the move is harmless, and entries this version cannot read are kept as records (with a downloadable copy) rather than dropped. Where IndexedDB is unavailable or fails to open (some private modes), Player History stays in that localStorage key, capped at 100 games. Parsed games are cached in memory and refreshed when another tab changes the archive (`BroadcastChannel`).

@@ -1,0 +1,68 @@
+.reconciliation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.reconciliation summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.reconciliation summary span {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.reconciliation-body, .reconciliation-activity {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.reconciliation-links, .reconciliation-activity p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.reconciliation-activity {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  margin: 0;
+}
+
+.reconciliation-activity > div {
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.reconciliation-activity p {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.reconciliation-counts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  font-size: .85rem;
+}
+
+.reconciliation-counts:not(:has(input)) {
+  grid-template-columns: 2fr 1fr;
+}
+
+.reconciliation-row {
+  display: contents;
+}
+
+.reconciliation-row input {
+  min-width: 0;
+  width: 100%;
+  max-width: 7rem;
+}

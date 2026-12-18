@@ -436,9 +436,17 @@ describe("peer agreements: who may answer", () => {
   it("closes every open entry when the room ends", async () => {
     const { test, seats } = await createRoom();
     const open = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
+    const earlier = (await hostView(test)).outstanding;
+    expect(earlier.waiting).toBe(1);
     const bounced = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
     await bounce(test, "jon", bounced);
+    await expect(test.mutation(api.rooms.end, {
+      publicId, hostSecret, controllerId, expectedVersion: 0, clientActionId: requestId(),
+      confirmedOutstanding: earlier.token ?? undefined
+    })).rejects.toThrow(/Outstanding transactions/);
+    expect((await hostView(test)).outstanding).toMatchObject({ waiting: 1, bounced: 1 });
     await test.mutation(api.rooms.end, {
+      confirmedOutstanding: (await hostView(test)).outstanding.token ?? undefined,
       publicId,
       hostSecret,
       controllerId,
@@ -456,6 +464,7 @@ describe("peer agreements: who may answer", () => {
     await confirm(test, "jon", await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon }));
     await propose(test, "maya", { kind: "bank" });
     await test.mutation(api.rooms.end, {
+      confirmedOutstanding: (await hostView(test)).outstanding.token ?? undefined,
       publicId,
       hostSecret,
       controllerId,

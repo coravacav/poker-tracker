@@ -19,9 +19,8 @@ import { createPortal } from "react-dom";
 import { ExpandableQrCode } from "./QrCode";
 import { SaveSharedGameButton } from "./SaveSharedGameButton";
 import { backdropCloseProps, useDialogFocus } from "./useDialogFocus";
-import { useFormatCurrency } from "./CurrencyContext";
 import { HostSeatList } from "./HostSeatList";
-import { HostAgreementNeeds, hostNeedsCount, hostWaitingCount } from "./HostAgreementNeeds";
+import { HostAgreementNeeds, outstandingCounts } from "./HostAgreementNeeds";
 import { useNow } from "./guestPlay/useNow";
 import type { GameState } from "../domain/pokerTypes";
 import { createInviteUrl, createWatchUrl, watchLinkIdForSecret } from "../session/capabilities";
@@ -40,16 +39,16 @@ type HostSharingControlsProps = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onClaimHost: () => void;
-  onEnd: () => void;
+  onEnd: (confirmedOutstanding?: string) => Promise<"review" | undefined>;
   onLeaveHostDevice?: () => void;
-  onRetryRecovery: () => void;
+  onRetryRecovery: () => Promise<"review" | undefined>;
   onRetryRoom: () => void;
   onContinueLocally: () => void;
   onCreateNewShare: () => void;
   onDecideGuestTransaction: (
     requestId: Id<"roomGuestRequests">,
     decision: "approved" | "rejected"
-  ) => void;
+  ) => Promise<void>;
   onSetJoiningOpen: (open: boolean) => void;
   onSetFriendVisibility: (visible: boolean) => void;
   onRotateInvite: () => void;
@@ -406,10 +405,11 @@ export function HostSharingControls({
   onHostAnswerAgreement,
   onResolveBouncedAgreement
 }: HostSharingControlsProps) {
-  const formatCurrency = useFormatCurrency();
+  const [confirmation, setConfirmation] = useState<{ token: string | null; rejected?: boolean } | null>(null);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(true);
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = (next: boolean) => {
+    if (!next) setConfirmation(null);
     setUncontrolledOpen(next);
     onOpenChange?.(next);
   };
@@ -428,12 +428,22 @@ export function HostSharingControls({
         : sharingLive
           ? "Sharing live"
           : "Reconnecting";
-  // Guest requests wait until the host decides, so keep them visible while the dialog is closed.
-  const waitingRequests = room?.status === "active" ? (room.guestRequests?.length ?? 0) : 0;
-  // So are entries players agreed on that need the host (answers for phoneless seats, disputes)
-  // or are waiting on another player's confirmation.
-  const needsYou = room?.status === "active" ? hostNeedsCount(room.needsHost) : 0;
-  const waitingPeers = room?.status === "active" ? hostWaitingCount(room.needsHost) : 0;
+  const totals = outstandingCounts(room?.status === "active" ? room : null);
+  const waitingRequests = totals.requests;
+  const needsYou = totals.answer + totals.bounced;
+  const waitingPeers = totals.waiting;
+  const total = waitingRequests + needsYou + waitingPeers + totals.returned;
+  const endDisabled = !sharingLive || pending || recoveryRequired;
+  async function stopSharing(token?: string) {
+    const result = await onEnd(token);
+    setConfirmation(result === "review" ? { token: null, rejected: true } : null);
+  }
+  useEffect(() => {
+    if (!open) return;
+    const body = dialogRef.current?.querySelector(".share-dialog-body");
+    if (body) body.scrollTop = 0;
+    dialogRef.current?.focus();
+  }, [confirmation, open, dialogRef]);
   const waitingLabel = [
     waitingRequests > 0 ? `${waitingRequests} guest ${waitingRequests === 1 ? "request" : "requests"} waiting` : null,
     needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "entry needs" : "entries need"} you` : null,
@@ -459,7 +469,6 @@ export function HostSharingControls({
         type="button"
         aria-label={waitingLabel ? `${statusLabel}, ${waitingLabel}` : undefined}
         onClick={() => {
-          // Guest requests live on Players, so the dialog opens there.
           setTab("players");
           setOpen(true);
         }}
@@ -526,6 +535,31 @@ export function HostSharingControls({
                       </div>
                       {error ? <div className="notice notice-warning">{error}</div> : null}
                     </>
+                  ) : confirmation ? (
+                    <section className="host-needs" role="alert" aria-label="Confirm stop sharing">
+                      <h3>Stop sharing?</h3>
+                      {!connected ? <p>Reconnect to stop sharing.</p> : duplicate ? <p>Review and take control before stopping sharing.</p> : null}
+                      {confirmation.rejected || confirmation.token !== totals.token
+                        ? <p>Outstanding transactions changed. Review the updated list before stopping.</p>
+                        : error ? <p>{error}</p> : null}
+                      {total ? (
+                        <>
+                          <p>Ending now will reject pending guest requests and cancel unresolved entries. Recorded transactions will stay in your game.</p>
+                          <ul>
+                            <li>Guest requests ({waitingRequests})</li>
+                            <li>Needs approval ({totals.answer})</li>
+                            <li>Waiting on players ({waitingPeers})</li>
+                            <li>Disputed ({totals.bounced})</li>
+                            {totals.returned ? <li>Returned to players ({totals.returned})</li> : null}
+                          </ul>
+                        </>
+                      ) : <p>No outstanding entries are visible right now.</p>}
+                      <div className="share-dialog-actions">
+                        <button className="primary-button" type="button" disabled={pending} onClick={() => setConfirmation(null)}>Review</button>
+                        <button className="danger-button" type="button" disabled={endDisabled || confirmation.rejected || confirmation.token !== totals.token}
+                          onClick={() => void stopSharing(confirmation.token ?? undefined)}>End anyway</button>
+                      </div>
+                    </section>
                   ) : (
                     <>
                       {duplicate ? (
@@ -538,6 +572,15 @@ export function HostSharingControls({
                       ) : null}
                       {!connected ? <div className="notice notice-warning">Host edits are paused until the room reconnects.</div> : null}
                       {error ? <div className="notice notice-warning">{error}</div> : null}
+                      <HostAgreementNeeds
+                        room={room}
+                        needs={room.needsHost ?? { answer: [], bounced: [] }}
+                        hostPlayerId={room.hostPlayerId ?? null}
+                        disabled={endDisabled}
+                        onDecide={onDecideGuestTransaction}
+                        onAnswer={onHostAnswerAgreement}
+                        onResolve={onResolveBouncedAgreement}
+                      />
                       <div
                         className={`shape-segments share-link-segments ${tabs.length === 3 ? "has-three" : ""}`}
                         role="group"
@@ -649,14 +692,6 @@ export function HostSharingControls({
                             </span>
                           </label>
                         ) : null}
-                        {room.needsHost && onHostAnswerAgreement && onResolveBouncedAgreement ? (
-                          <HostAgreementNeeds
-                            needs={room.needsHost}
-                            hostPlayerId={room.hostPlayerId ?? null}
-                            onAnswer={onHostAnswerAgreement}
-                            onResolve={onResolveBouncedAgreement}
-                          />
-                        ) : null}
                         {room.friendProfileLinked ? (
                           <label className="friend-visibility-toggle">
                             <input
@@ -733,28 +768,6 @@ export function HostSharingControls({
                             </section>
                           );
                         })() : null}
-                        {(room.guestRequests?.length ?? 0) > 0 ? (
-                          <div className="guest-request-list">
-                            <h3>Guest requests</h3>
-                            {room.guestRequests?.map((request) => (
-                              <article key={request.id} className="guest-request-item">
-                                <div>
-                                  <strong>{request.displayName ?? "Guest"}</strong>
-                                  {request.transaction.category === "food" ? (
-                                    <span className="category-pill category-food">Food</span>
-                                  ) : null}
-                                  <span>
-                                    {request.transaction.type.replace(/_/g, " ")} · {formatCurrency(request.transaction.amountCents)}
-                                  </span>
-                                </div>
-                                <div>
-                                  <button className="text-button" type="button" onClick={() => onDecideGuestTransaction(request.id, "rejected")}>Reject</button>
-                                  <button className="primary-button" type="button" onClick={() => onDecideGuestTransaction(request.id, "approved")}>Approve</button>
-                                </div>
-                              </article>
-                            ))}
-                          </div>
-                        ) : null}
                         </>
                       )}
                       <div className="share-dialog-actions">
@@ -764,15 +777,17 @@ export function HostSharingControls({
                           </button>
                         ) : null}
                         {recoveryRequired ? (
-                          <button className="primary-button" type="button" onClick={onRetryRecovery}>
+                          <button className="primary-button" type="button" onClick={async () => {
+                            if (await onRetryRecovery() === "review") setConfirmation({ token: null, rejected: true });
+                          }}>
                             <RefreshCw size={16} /> Retry final sync
                           </button>
                         ) : (
                           <button
                             className="danger-button"
                             type="button"
-                            disabled={!connected || !roomReady || pending || duplicate}
-                            onClick={onEnd}
+                            disabled={endDisabled}
+                            onClick={() => total ? setConfirmation({ token: totals.token }) : void stopSharing()}
                           >
                             <StopCircle size={16} /> {pending ? "Finishing…" : "Stop sharing"}
                           </button>

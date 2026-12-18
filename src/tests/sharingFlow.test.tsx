@@ -1067,6 +1067,58 @@ describe("realtime sharing UI", () => {
     await waitFor(() => expect(fake.heartbeat).toHaveBeenCalledTimes(1));
   });
 
+  it("reviews outstanding requests, shows totals beyond the display limit, and confirms the snapshot", async () => {
+    const local = createDefaultGameState();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+    const fake = fakeTransport(local);
+    renderGameApp(fake.transport);
+    fireEvent.click(screen.getByRole("button", { name: "Share game" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Share game" }));
+    act(() => fake.emitHost({
+      ...projection(local),
+      guestCount: 3,
+      controllerStatus: "active",
+      outstanding: { token: "current", requests: 51, answer: 0, waiting: 0, bounced: 0, returned: 0 },
+      guestRequests: Array.from({ length: 50 }, (_, index) => ({
+        id: String(index) as never,
+        displayName: "Riley",
+        transaction: { id: String(index), type: "bank_buy_in", amountCents: 2000, toPlayerId: "player_1", createdAt: new Date().toISOString() },
+        status: "pending",
+        createdAt: Date.now() - 135_000
+      }))
+    }));
+    expect(dialog.getByText("Showing 50 of 51")).toBeInTheDocument();
+    expect(dialog.getAllByText(/2m ago/)).toHaveLength(50);
+    fireEvent.change(dialog.getByLabelText("Filter actions"), { target: { value: "waiting" } });
+    expect(dialog.queryByText("Riley")).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByText("Stop sharing"));
+    expect(fake.endRoom).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByText("Review"));
+    expect(dialog.getAllByText("Riley")).toHaveLength(50);
+    fireEvent.click(dialog.getByText("Stop sharing"));
+    fake.endRoom.mockRejectedValueOnce(new Error("network unavailable"));
+    fireEvent.click(dialog.getByText("End anyway"));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry final sync" }));
+    await waitFor(() => expect(fake.endRoom).toHaveBeenCalledTimes(2));
+    expect(fake.endRoom.mock.calls[1][0]).toMatchObject({
+      confirmedOutstanding: "current", clientActionId: fake.endRoom.mock.calls[0][0].clientActionId
+    });
+    await waitFor(() => expect(fake.endRoom).toHaveBeenCalledWith(expect.objectContaining({ confirmedOutstanding: "current" })));
+    expect(await screen.findByRole("button", { name: "Share game" })).toBeInTheDocument();
+  });
+
+  it("returns to hosting when a request arrives during stop sharing", async () => {
+    const fake = fakeTransport();
+    fake.endRoom.mockRejectedValueOnce({ data: { code: "OUTSTANDING_TRANSACTIONS", message: "Review outstanding transactions." } });
+    renderGameApp(fake.transport);
+    fireEvent.click(screen.getByRole("button", { name: "Share game" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+    expect(await screen.findByRole("button", { name: "End anyway" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Stop sharing" })).toBeEnabled();
+    expect(JSON.parse(localStorage.getItem("poker-tracker:v1:hosted-room") ?? "null")).not.toHaveProperty("endingActionId");
+  });
+
   it("saves the confirmed final room state locally when sharing ends", async () => {
     const fake = fakeTransport();
     renderGameApp(fake.transport);

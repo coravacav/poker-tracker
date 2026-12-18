@@ -226,3 +226,66 @@ describe("CashOutMode", () => {
     }
   });
 });
+
+describe("Cash-out reconciliation", () => {
+  it("includes drafts and replaces corrected counts without double counting", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText(/Reconcile chips/));
+    const panel = within(screen.getByText(/Reconcile chips/).closest("details") as HTMLElement);
+    const metric = (name: string) => panel.getByText(name).parentElement;
+    expect(metric("Expected")).toHaveTextContent("$20.00");
+    fireEvent.click(panel.getByRole("button", { name: "Player 1 · Missing final" }));
+    expect(screen.getByRole("article")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Player 1 Blue chip count"), { target: { value: "3" } });
+    expect(metric("Counted")).toHaveTextContent("$15.00");
+    fireEvent.change(panel.getByLabelText("Issued Blue $5.00"), { target: { value: "4" } });
+    expect(panel.getByText("-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Record cash-out" }));
+    expect(metric("Short")).toHaveTextContent("$5.00");
+    fireEvent.click(screen.getByRole("button", { name: "Correct count" }));
+    fireEvent.change(screen.getByLabelText("Player 1 Blue chip count"), { target: { value: "5" } });
+    expect(metric("Over")).toHaveTextContent("$5.00");
+    expect(panel.getByText("+1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Record correction" }));
+    expect(panel.getByText(/Voided · Player 1 cash-out/)).toBeInTheDocument();
+  });
+
+  it("includes partial payouts while suppressing unreliable color differences", () => {
+    render(<Harness withPartial />);
+    fireEvent.click(screen.getByText(/Reconcile chips/));
+    expect(screen.getByText(/\$5.00 has no color breakdown/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Issued Blue $5.00"), { target: { value: "4" } });
+    expect(screen.queryByText("-4")).not.toBeInTheDocument();
+    expect(screen.getByText("Counted").parentElement).toHaveTextContent("$5.00");
+  });
+
+  it("keeps audit review available while locking request actions and counts", () => {
+    const state = initialState();
+    const review = vi.fn();
+    const audit = vi.fn();
+    const props = {
+      bankSummary: calculateBankSummary(state.transactions),
+      denominations: state.settings.chipDenominations,
+      dispatch: vi.fn(), drafts: [], players: state.players, summaries: [],
+      transactions: state.transactions, onOpenAudit: audit,
+      requests: { requests: 1, answer: 0, bounced: 1, waiting: 1, returned: 3, review }
+    };
+    const { rerender } = render(<CashOutMode {...props} readOnly />);
+    fireEvent.click(screen.getByText(/Reconcile chips/));
+    expect(screen.getByText("2 for host · 1 waiting on players")).toBeInTheDocument();
+    expect(screen.queryByText("Review requests")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Issued Blue/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Review transaction audit"));
+    expect(audit).toHaveBeenCalledOnce();
+    rerender(<CashOutMode {...props} readOnly={false} />);
+    fireEvent.click(screen.getByText("Review requests"));
+    expect(review).toHaveBeenCalledOnce();
+    const field = screen.getByLabelText("Issued Blue $5.00");
+    field.focus();
+    rerender(<CashOutMode {...props} readOnly inputReadOnly={false} />);
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "1.5" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Whole numbers only")).toBeVisible();
+  });
+});

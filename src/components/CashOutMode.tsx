@@ -25,7 +25,9 @@ import type { GameAction } from "../state/gameReducer";
 import { createId } from "../state/seedGame";
 import { ChipBreakdown } from "./ChipBreakdown";
 
-type CashOutModeProps = {
+import { CashOutReconciliation, type ReconciliationControls } from "./CashOutReconciliation";
+
+type CashOutModeProps = ReconciliationControls & {
   bankSummary: BankSummary;
   denominations: ChipDenomination[];
   dispatch: Dispatch<GameAction>;
@@ -66,6 +68,8 @@ export function CashOutMode({
   dispatch,
   drafts,
   hostingSharedRoom = false,
+  requests,
+  onOpenAudit,
   inputReadOnly,
   players,
   readOnly,
@@ -426,6 +430,16 @@ export function CashOutMode({
         </div>
       </section>
 
+      <CashOutReconciliation
+        overview={overview}
+        players={players}
+        transactions={transactions}
+        denominations={denominations}
+        readOnly={fieldsReadOnly}
+        requests={requests}
+        onOpenAudit={onOpenAudit}
+      />
+
       {denominations.length === 0 ? (
         <div className="notice notice-warning cash-out-empty-key">
           Configure the Chip Value Key in Setup before recording new chip counts.
@@ -457,7 +471,7 @@ export function CashOutMode({
           );
 
           return (
-            <article className={`panel cash-out-card ${currentFinalCashOut && !isEditing ? "is-recorded" : ""}`} key={player.id}>
+            <article id={`cash-count-${player.id}`} tabIndex={-1} className={`panel cash-out-card ${currentFinalCashOut && !isEditing ? "is-recorded" : ""}`} key={player.id}>
               <div className="cash-out-card-heading">
                 <div><p className="eyebrow">Seat {player.seatIndex + 1}</p><h3>{player.name}</h3></div>
                 {currentFinalCashOut ? (
@@ -475,7 +489,7 @@ export function CashOutMode({
               {orphanedCorrection ? (
                 <div className="notice notice-warning">
                   The original cash-out is no longer active. Discard this correction draft.
-                  <button className="text-button" type="button" onClick={() => clearDraft(player.id)}>Discard draft</button>
+                  <button className="text-button" type="button" disabled={readOnly} onClick={() => clearDraft(player.id)}>Discard draft</button>
                 </div>
               ) : isEditing ? (
                 <>

@@ -31,15 +31,7 @@ export async function publicRoomWithActivity<T extends Record<string, unknown> =
   });
 }
 
-async function pendingGuestRequests(ctx: QueryCtx | MutationCtx, room: Doc<"rooms">) {
-  const requests = await ctx.db
-    .query("roomGuestRequests")
-    .withIndex("by_room_id_and_status", (index) =>
-      index.eq("roomId", room._id).eq("status", "pending")
-    )
-    .order("desc")
-    .take(50);
-
+async function pendingGuestRequests(ctx: QueryCtx | MutationCtx, room: Doc<"rooms">, requests: Doc<"roomGuestRequests">[]) {
   return await Promise.all(
     requests.map(async (request) => {
       const guest = await ctx.db.get("roomGuests", request.guestId);
@@ -173,6 +165,7 @@ export async function hostRoomView(
     )
     .order("desc")
     .take(MAX_ROOM_HOST_DEVICES);
+  const { requests, outstanding, needsHost } = await hostAgreements(ctx, room);
   const guestCount = presentGuests.length;
   const activeControllerId = hostDevice ? hostDevice.controllerId : room.hostControllerId;
   const subscriberKey = hostSubscriberKey(hostDevice);
@@ -208,9 +201,10 @@ export async function hostRoomView(
       hostPlayerId: liveHostPlayerId(room),
       hostNotPlaying: room.hostNotPlaying === true,
       seats: await hostSeats(ctx, room, onlineGuestIds),
-      guestRequests: await pendingGuestRequests(ctx, room),
+      guestRequests: await pendingGuestRequests(ctx, room, requests),
       peerConfirm: room.peerConfirm === true,
-      needsHost: await hostAgreements(ctx, room),
+      needsHost,
+      outstanding,
       pushPublicKey: configuredVapidPublicKey(),
       pushSubscribed: await hasPushSubscription(ctx, room._id, subscriberKey),
       controllerStatus:

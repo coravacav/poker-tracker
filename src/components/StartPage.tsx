@@ -23,6 +23,7 @@ type StartPageProps = {
   friendPending?: boolean;
   friendError?: string | null;
   initialFriendCode?: string | null;
+  startDisabled?: boolean;
   onContinue: () => void;
   onStartNew: () => void;
   onCreateFriendProfile?: (displayName: string) => void;
@@ -58,6 +59,7 @@ export function StartPage({
   friendPending = false,
   friendError = null,
   initialFriendCode = null,
+  startDisabled = false,
   onContinue,
   onStartNew,
   onCreateFriendProfile,
@@ -130,7 +132,7 @@ export function StartPage({
                 <Play size={18} aria-hidden="true" /> Continue {gameName}
               </button>
             ) : null}
-            <button className={savedGame ? "start-new-button" : "primary-button"} type="button" onClick={onStartNew}>
+            <button className={savedGame ? "start-new-button" : "primary-button"} type="button" disabled={startDisabled} onClick={onStartNew}>
               <Plus size={18} aria-hidden="true" /> Start new game
             </button>
           </div>

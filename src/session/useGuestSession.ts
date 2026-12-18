@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { Transaction } from "../domain/pokerTypes";
 import { createCapability, guestRoomHash } from "./capabilities";
@@ -106,6 +106,7 @@ export function useGuestSession({
   setLocalEntryDestination,
   refreshRoomHistory
 }: GuestSessionOptions) {
+  const [submissions, setSubmissions] = useState(0);
   useEffect(() => {
     if (session.mode !== "guest") return;
     const { credentials } = session;
@@ -291,6 +292,7 @@ export function useGuestSession({
   const submitGuestTransaction = useCallback(async (transaction: Transaction) => {
     const current = sessionRef.current;
     if (current.mode !== "guest" || !current.room) return;
+    setSubmissions(count => count + 1);
     try {
       await transport.submitGuestTransaction({
         publicId: current.credentials.publicId,
@@ -306,6 +308,8 @@ export function useGuestSession({
       setSession((next) =>
         next.mode === "guest" ? { ...next, error: roomErrorMessage(error), notice: null } : next
       );
+    } finally {
+      setSubmissions(count => count - 1);
     }
   }, [transport]);
 
@@ -318,6 +322,7 @@ export function useGuestSession({
   ): Promise<T | null> => {
     const current = sessionRef.current;
     if (current.mode !== "guest" || !current.room) return null;
+    setSubmissions(count => count + 1);
     try {
       const value = await request(current.credentials);
       setSession((next) => (next.mode === "guest" ? { ...next, error: null, notice: null } : next));
@@ -327,6 +332,8 @@ export function useGuestSession({
         next.mode === "guest" ? { ...next, error: roomErrorMessage(error), notice: null } : next
       );
       return null;
+    } finally {
+      setSubmissions(count => count - 1);
     }
   }, []);
 
@@ -401,6 +408,7 @@ export function useGuestSession({
   }, []);
 
   return {
+    pending: submissions > 0,
     joinGame,
     claimSeat,
     submitGuestTransaction,

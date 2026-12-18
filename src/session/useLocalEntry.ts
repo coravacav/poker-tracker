@@ -3,7 +3,6 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { GameState } from "../domain/pokerTypes";
 import { archiveGame } from "../state/gameArchive";
 import type { GameAction } from "../state/gameReducer";
-import { trySaveGameState } from "../state/persistence";
 import {
   readLastVisitAt,
   shouldShowLocalEntry,
@@ -13,8 +12,7 @@ import {
 import type { LocalEntryDestination, SessionState } from "./sessionState";
 
 type LocalEntryTrackingOptions = {
-  localState: GameState;
-  localEntry: LocalEntry | null;
+  unsaved: boolean;
   sessionMode: SessionState["mode"];
   sessionRef: RefObject<SessionState>;
   localStateRef: RefObject<GameState>;
@@ -23,10 +21,9 @@ type LocalEntryTrackingOptions = {
   setLocalEntryDestination: Dispatch<SetStateAction<LocalEntryDestination>>;
 };
 
-/** Persists the local game and decides when returning visitors see the Home screen. */
+/** Decides when returning visitors see the Home screen. */
 export function useLocalEntryTracking({
-  localState,
-  localEntry,
+  unsaved,
   sessionMode,
   sessionRef,
   localStateRef,
@@ -34,10 +31,6 @@ export function useLocalEntryTracking({
   setLocalEntry,
   setLocalEntryDestination
 }: LocalEntryTrackingOptions) {
-  useEffect(() => {
-    if (sessionMode === "local" && !localEntry) trySaveGameState(localState);
-  }, [localEntry, localState, sessionMode]);
-
   useEffect(() => {
     const recordActiveVisit = () => {
       const current = sessionRef.current;
@@ -61,7 +54,7 @@ export function useLocalEntryTracking({
     const evaluateReturn = () => {
       const current = sessionRef.current;
       if (current.mode === "local") {
-        if (localEntryRef.current) return;
+        if (localEntryRef.current || unsaved) return;
 
         const now = Date.now();
         const lastVisitAt = readLastVisitAt();
@@ -116,10 +109,11 @@ export function useLocalEntryTracking({
       window.removeEventListener("pagehide", onPageHide);
       window.clearInterval(activeVisitInterval);
     };
-  }, [sessionMode]);
+  }, [sessionMode, unsaved]);
 }
 
 type LocalEntryActionOptions = {
+  canEdit: () => boolean;
   localDispatch: Dispatch<GameAction>;
   sessionRef: RefObject<SessionState>;
   localStateRef: RefObject<GameState>;
@@ -129,6 +123,7 @@ type LocalEntryActionOptions = {
 };
 
 export function useLocalEntryActions({
+  canEdit,
   localDispatch,
   sessionRef,
   localStateRef,
@@ -154,6 +149,7 @@ export function useLocalEntryActions({
   const startNewLocalGame = useCallback(async () => {
     if (sessionRef.current.mode !== "local" || !localEntryRef.current || startingNewGameRef.current) return;
 
+    if (!canEdit()) return;
     const currentState = localStateRef.current;
     startingNewGameRef.current = true;
     let archived: boolean;
@@ -182,11 +178,12 @@ export function useLocalEntryActions({
       return;
     }
 
+    if (!canEdit()) return;
     localDispatch({ type: "reset_game" });
     writeLastVisitAt();
     setLocalEntryDestination("setup");
     setLocalEntry(null);
-  }, []);
+  }, [canEdit]);
 
   return { openHome, continueLocalGame, startNewLocalGame };
 }

@@ -242,6 +242,14 @@ export const hostRoomValidator = publicRoomValidator.extend({
   })),
   peerConfirm: v.boolean(),
   /** Agreements the host answers, settles, or monitors. */
+  outstanding: v.object({
+    token: v.union(v.string(), v.null()),
+    requests: v.number(),
+    answer: v.number(),
+    waiting: v.number(),
+    bounced: v.number(),
+    returned: v.number()
+  }),
   needsHost: v.object({
     /**
      * Open entries the host may answer: "self" for the host's own seat,

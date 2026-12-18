@@ -1,6 +1,6 @@
-import { useCallback, useReducer, useRef, useState } from "react";
-import { gameReducer } from "../state/gameReducer";
-import { loadGameState } from "../state/persistence";
+import { useCallback, useRef, useState } from "react";
+import type { GameAction } from "../state/gameReducer";
+import { useLocalGame, useLocalSave } from "./useLocalGame";
 import { configuredDeploymentUrl, convexRoomTransport } from "./convexRoomTransport";
 import { hasSavedLocalGame, loadInitialLocalEntry, type LocalEntry } from "./localEntry";
 import {
@@ -29,7 +29,8 @@ export type { LocalEntryDestination } from "./sessionState";
  * sequence on every commit.
  */
 export function useGameSession(transport: RoomTransport = convexRoomTransport) {
-  const [localState, localDispatch] = useReducer(gameReducer, undefined, loadGameState);
+  const localGame = useLocalGame();
+  const { state: localState, dispatch: localDispatch } = localGame;
   const deploymentUrl = transport === convexRoomTransport ? configuredDeploymentUrl() : null;
   const [session, setSession] = useState<SessionState>(() =>
     initialSession(localState.localGameId, deploymentUrl)
@@ -39,6 +40,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   );
   const [localEntryDestination, setLocalEntryDestination] =
     useState<LocalEntryDestination>("play");
+  const localSave = useLocalSave(localGame, session.mode === "local", !!localEntry, setLocalEntry);
   const sessionRef = useRef(session);
   const localStateRef = useRef(localState);
   const localEntryRef = useRef(localEntry);
@@ -57,8 +59,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   });
   useRoomHistoryCredentials(session, deploymentUrl);
   useLocalEntryTracking({
-    localState,
-    localEntry,
+    unsaved: localSave.failed,
     sessionMode: session.mode,
     sessionRef,
     localStateRef,
@@ -142,6 +143,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   });
   const markNotificationsRead = useMarkNotificationsRead(transport, sessionRef, setSession);
   const localEntryActions = useLocalEntryActions({
+    canEdit: localSave.canEdit,
     localDispatch,
     sessionRef,
     localStateRef,
@@ -181,12 +183,18 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
 
   return {
     state,
-    dispatch: host.dispatch,
+    localSave,
+    guestPending: guest.pending,
+    dispatch: useCallback((action: GameAction) => {
+      if (sessionRef.current.mode !== "local" || localSave.canDispatch()) host.dispatch(action);
+    }, [host.dispatch, localSave.canDispatch]),
     session,
     isGuest,
-    forcedReadOnly: isGuest || hostReadOnly,
+    forcedReadOnly: isGuest || hostReadOnly || (session.mode === "local" && localSave.readOnly),
     hostPending,
-    shareGame: host.shareGame,
+    shareGame: () => {
+      if (session.mode !== "local" || (!localSave.failed && localSave.canEdit())) return host.shareGame();
+    },
     joinGame: guest.joinGame,
     claimSeat: guest.claimSeat,
     endSharing: host.endSharing,

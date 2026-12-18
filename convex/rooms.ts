@@ -605,6 +605,7 @@ export const prunePushSubscriptions = internalMutation({
 
 export const end = mutation({
   args: {
+    confirmedOutstanding: v.optional(v.string()),
     publicId: v.string(),
     hostSecret: v.string(),
     controllerId: v.string(),

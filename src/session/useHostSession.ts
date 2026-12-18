@@ -497,7 +497,7 @@ export function useHostSession({
     [deploymentUrl, transport]
   );
 
-  const endSharing = useCallback(async () => {
+  const endSharing = useCallback(async (confirmedOutstanding?: string) => {
     const current = sessionRef.current;
     if (
       (current.mode !== "hosting" && current.mode !== "recovery_required") ||
@@ -511,15 +511,17 @@ export function useHostSession({
       );
       return;
     }
+    if (mutationPending.current) return;
     const endingActionId = current.recovery.endingActionId ?? createCapability(18);
-    const recovery = { ...current.recovery, endingActionId };
+    const recovery = { ...current.recovery, endingActionId, confirmedOutstanding };
+    mutationPending.current = true;
     saveHostRecovery(recovery);
     setSession((next) =>
       isHostSessionFor(next, publicId)
         ? {
             ...next,
             mode: "ending",
-            recovery: { ...next.recovery, endingActionId },
+            recovery: { ...next.recovery, endingActionId, confirmedOutstanding },
             pending: true,
             error: null
           }
@@ -531,6 +533,7 @@ export function useHostSession({
         hostSecret: recovery.hostSecret,
         controllerId: getHostControllerId(() => createCapability(18)),
         expectedVersion: current.room.version,
+        ...(confirmedOutstanding ? { confirmedOutstanding } : {}),
         clientActionId: endingActionId
       });
       const latest = sessionRef.current;
@@ -538,6 +541,17 @@ export function useHostSession({
       const stored = loadHostRecovery();
       finishHostSession({ ...latestRoom, ...room }, stored?.publicId === publicId ? stored : recovery);
     } catch (error) {
+      if (roomErrorCode(error) === "OUTSTANDING_TRANSACTIONS") {
+        // The mutation was definitively rejected. Keep hosting and allow a fresh review.
+        const latest = sessionRef.current;
+        if (!isHostSessionFor(latest, publicId)) return;
+        const stored = loadHostRecovery();
+        saveHostRecovery({ ...(stored?.publicId === publicId ? stored : recovery), endingActionId: undefined, confirmedOutstanding: undefined });
+        setSession((next) => isHostSessionFor(next, publicId)
+          ? { ...next, mode: "hosting", pending: false, recovery: { ...next.recovery, endingActionId: undefined, confirmedOutstanding: undefined }, error: roomErrorMessage(error) }
+          : next);
+        return "review" as const;
+      }
       // A room update can land while ending (and finishHostSession may have
       // already left the host session), so only mark recovery on the latest
       // host state for this room.
@@ -546,22 +560,24 @@ export function useHostSession({
           ? {
               ...next,
               mode: "recovery_required",
-              recovery: { ...next.recovery, endingActionId },
+              recovery: { ...next.recovery, endingActionId, confirmedOutstanding },
               pending: false,
               error: `Final synchronization was not confirmed: ${roomErrorMessage(error)}`
             }
           : next
       );
+    } finally {
+      mutationPending.current = false;
     }
   }, [finishHostSession, transport]);
 
-  const retryRecovery = useCallback(() => {
+  const retryRecovery = useCallback(async () => {
     const current = sessionRef.current;
     if (current.mode !== "recovery_required" || !current.recovery || !current.room) return;
     if (current.room.status === "ended" || current.room.status === "expired") {
       finishHostSession(current.room, current.recovery);
     } else {
-      void endSharing();
+      return endSharing(current.recovery.confirmedOutstanding);
     }
   }, [endSharing, finishHostSession]);
 

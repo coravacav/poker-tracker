@@ -270,12 +270,13 @@ describe("guest transaction requests", () => {
       guestSecret,
       transaction: buyIn(players.first)
     });
+    const endArgs = { publicId, hostSecret, controllerId, expectedVersion: 0, clientActionId: "action_end_with_requests" };
+    await expect(test.mutation(api.rooms.end, endArgs)).rejects.toThrow(/Outstanding transactions/);
+    expect((await requestDoc(test, requestId))?.status).toBe("pending");
+    const host = await test.query(api.rooms.hostView, { publicId, hostSecret, controllerId });
     await test.mutation(api.rooms.end, {
-      publicId,
-      hostSecret,
-      controllerId,
-      expectedVersion: 0,
-      clientActionId: "action_end_with_requests"
+      ...endArgs,
+      confirmedOutstanding: host.outstanding.token ?? undefined
     });
 
     expect((await requestDoc(test, requestId))?.status).toBe("rejected");
@@ -452,6 +453,7 @@ describe("rebasing stale host actions", () => {
       hostSecret,
       controllerId,
       expectedVersion: 2,
+      confirmedOutstanding: (await test.query(api.rooms.hostView, { publicId, hostSecret, controllerId })).outstanding.token ?? undefined,
       clientActionId: "action_end_rebased_1234"
     });
     expect(ended).toMatchObject({ status: "ended", version: 3 });

@@ -98,6 +98,7 @@ type GameAppProps = {
   sessionNotice: string | null;
   sessionStatus?: string | null;
   sharedActivity?: SharedActivity;
+  cashOutRequests?: import("./CashOutReconciliation").ReconciliationControls["requests"];
   transactionAlerts?: TransactionAlertsControl;
   onMarkNotificationsRead: () => void;
   onSubmitGuestTransaction: (transaction: Transaction) => void;
@@ -133,6 +134,7 @@ export function GameApp({
   sessionNotice,
   sessionStatus = null,
   sharedActivity,
+  cashOutRequests,
   transactionAlerts,
   initialMode,
   onHome
@@ -213,7 +215,7 @@ export function GameApp({
 
   function addTransaction(transaction: Transaction): boolean {
     if (readOnly) {
-      setNotice(guest ? "Guests have a read-only view." : "Reconnect before changing the shared game.");
+      setNotice(guest ? "Guests have a read-only view." : sharedActivity ? "Reconnect before changing the shared game." : "This game is read only in this tab.");
       return false;
     }
 
@@ -250,7 +252,7 @@ export function GameApp({
 
   function addDefaultBuyInToAll() {
     if (readOnly) {
-      setNotice(guest ? "Guests have a read-only view." : "Reconnect before changing the shared game.");
+      setNotice(guest ? "Guests have a read-only view." : sharedActivity ? "Reconnect before changing the shared game." : "This game is read only in this tab.");
       return;
     }
 
@@ -387,8 +389,10 @@ export function GameApp({
               drafts={state.cashOutDrafts}
               hostingSharedRoom={hostingSharedRoom}
               inputReadOnly={cashOutInputReadOnly}
+              requests={guest ? undefined : cashOutRequests}
+              onOpenAudit={() => setAuditDrawerOpen(true)}
               players={activePlayers}
-              readOnly={readOnly}
+              readOnly={readOnly || guest}
               summaries={midGameSummaries}
               transactions={state.transactions}
             />
