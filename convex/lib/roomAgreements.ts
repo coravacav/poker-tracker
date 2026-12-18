@@ -1,25 +1,36 @@
-// "Players confirm each other": a seated guest proposes an entry and another
-// player agrees to it, and the server records it with no host approval.
+// "Players confirm each other": a seated guest records entries from their phone
+// with no host approval.
 //
 // - give: the proposer gave the counterparty chips (player_gave, proposer to
 //   counterparty, settled later). buy: the proposer bought chips from the
 //   counterparty (player_gave, counterparty to proposer). Both are confirmed
 //   by whoever holds the counterparty seat.
 // - bank: the proposer bought in from the bank (bank_buy_in for the proposer).
-//   Any other seated guest, or only the named witness when there is one, can
-//   say "I saw it"; the host can always witness it.
+//   Recorded immediately on the server — no witness needed. The host can still
+//   void it if there's a mistake.
+// - cash_out: the proposer cashed out to the bank (bank_cash_out for the
+//   proposer, final or partial, optionally with chip counts). Recorded
+//   immediately on the server — no witness needed. The host can still correct
+//   or void it if there's a mistake.
 //
 // The proposer's seat always comes from the phone's live claim, never from
 // arguments. "Not right" bounces an entry back to its proposer and into the
 // host's Needs you, where the host can dismiss it or record it anyway. The
 // host also answers for the host's own seat and for seats no phone holds.
-// Open proposals expire after AGREEMENT_TTL_MS. Every recorded entry goes
-// through commitRoomAction as a server-authored write, so the host's
-// in-flight actions still rebase over it.
-import type { GameState, Transaction, TransactionConfirmation } from "../../src/domain/pokerTypes";
+// Open proposals stay open until answered, cancelled, or the room closes.
+// Every recorded entry goes through commitRoomAction as a server-authored
+// write, so the host's in-flight actions still rebase over it.
+import { chipCountTotalCents, currentFinalCashOutForPlayer } from "../../src/domain/chipCounts";
+import type {
+  CashOutKind,
+  ChipCountLine,
+  GameState,
+  Transaction,
+  TransactionConfirmation
+} from "../../src/domain/pokerTypes";
 import { formatPlainCurrency } from "../../src/domain/money";
+import { isValidChipCountLine } from "../../src/domain/validation";
 import { applyHostedAction, MAX_ROOM_ACTIONS } from "../../src/session/roomProtocol";
-import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
@@ -48,13 +59,12 @@ import {
 } from "./roomAgreementViews";
 import { liveHostPlayerId, liveSeatOf, seatClaims } from "./roomSeats";
 
-/** How long a proposal waits for an answer before it expires. */
-export const AGREEMENT_TTL_MS = 30 * 60 * 1000;
 /** Largest amount one agreed entry can carry ($10,000). */
 export const MAX_AGREEMENT_CENTS = 1_000_000;
 const MAX_NOTE_LENGTH = 200;
 const MAX_BOUNCE_REASON_LENGTH = 200;
 const MAX_PLAYER_ID_LENGTH = 200;
+const MAX_CHIP_BREAKDOWN_LINES = 50;
 
 export type AgreementKind = Doc<"roomAgreements">["kind"];
 type Agreement = Doc<"roomAgreements">;
@@ -96,7 +106,14 @@ async function requireAgreement(ctx: MutationCtx, room: Doc<"rooms">, agreementI
 function agreementTransaction(
   agreement: Pick<
     Agreement,
-    "kind" | "category" | "amountCents" | "note" | "proposerPlayerId" | "counterpartyPlayerId"
+    | "kind"
+    | "category"
+    | "cashOutKind"
+    | "chipCountBreakdown"
+    | "amountCents"
+    | "note"
+    | "proposerPlayerId"
+    | "counterpartyPlayerId"
   >,
   agreementId: string,
   confirmation: { confirmedVia: TransactionConfirmation; confirmedByPlayerId?: string },
@@ -116,6 +133,18 @@ function agreementTransaction(
   if (agreement.kind === "bank") {
     return { ...base, ...metadata, type: "bank_buy_in", toPlayerId: agreement.proposerPlayerId };
   }
+  if (agreement.kind === "cash_out") {
+    return {
+      ...base,
+      ...metadata,
+      type: "bank_cash_out",
+      cashOutKind: agreement.cashOutKind ?? "final",
+      fromPlayerId: agreement.proposerPlayerId,
+      ...(agreement.chipCountBreakdown !== undefined
+        ? { chipCountBreakdown: agreement.chipCountBreakdown }
+        : {})
+    };
+  }
   const [fromPlayerId, toPlayerId] =
     agreement.kind === "give"
       ? [agreement.proposerPlayerId, agreement.counterpartyPlayerId]
@@ -124,7 +153,14 @@ function agreementTransaction(
   return { ...base, ...metadata, type: "player_gave", category, fromPlayerId, toPlayerId };
 }
 
-function addAction(transaction: Transaction) {
+function actionForTransaction(transaction: Transaction) {
+  if (
+    transaction.type === "bank_cash_out" &&
+    transaction.cashOutKind === "final" &&
+    transaction.chipCountBreakdown !== undefined
+  ) {
+    return { type: "record_cash_out" as const, transaction };
+  }
   return { type: "add_transaction" as const, transaction };
 }
 
@@ -133,7 +169,7 @@ function dryRunError(room: Doc<"rooms">, transaction: Transaction): string | nul
   if (room.acceptedActionCount >= MAX_ROOM_ACTIONS) return "This room has reached its action limit.";
   const applied = applyHostedAction(
     room.state as GameState,
-    addAction(transaction),
+    actionForTransaction(transaction),
     new Date().toISOString(),
     () => "transaction_agreement_check",
     { trustAgreementMetadata: true }
@@ -144,23 +180,22 @@ function dryRunError(room: Doc<"rooms">, transaction: Transaction): string | nul
 async function close(
   ctx: MutationCtx,
   agreement: Agreement,
-  patch: { status: "cancelled"; closedReason: ClosedReason } | { status: "expired" }
+  patch: { status: "cancelled"; closedReason: ClosedReason }
 ): Promise<AgreementResult> {
   await ctx.db.patch(agreement._id, { ...patch, decidedAt: Date.now() });
   return result({ ...agreement, ...patch });
 }
 
 /**
- * Closes an open proposal that can no longer be answered: past its expiry, or
- * its proposer no longer holds the seat it was proposed from (revoked, moved,
- * released, or the player changed). Returns null while it still stands.
+ * Closes an open proposal that can no longer be answered because its proposer
+ * no longer holds the seat it was proposed from (revoked, moved, released, or
+ * the player changed). Returns null while it still stands.
  */
 async function closeIfStale(
   ctx: MutationCtx,
   room: Doc<"rooms">,
   agreement: Agreement
 ): Promise<AgreementResult | null> {
-  if (Date.now() >= agreement.expiresAt) return await close(ctx, agreement, { status: "expired" });
   const proposer = await ctx.db.get("roomGuests", agreement.proposerGuestId);
   if (!proposer || liveSeatOf(room, proposer) !== agreement.proposerPlayerId) {
     return await close(ctx, agreement, { status: "cancelled", closedReason: "seat_lost" });
@@ -199,7 +234,7 @@ async function recordAgreement(
   if (dryRunError(room, transaction) !== null) {
     return await close(ctx, agreement, { status: "cancelled", closedReason: "invalid" });
   }
-  const { state } = await commitRoomAction(ctx, room, addAction(transaction), {
+  const { state } = await commitRoomAction(ctx, room, actionForTransaction(transaction), {
     actorLabel,
     actorSubscriberKey,
     clientActionId,
@@ -231,6 +266,47 @@ function validSeatId(playerId: string | undefined): playerId is string {
   return typeof playerId === "string" && playerId.length > 0 && playerId.length <= MAX_PLAYER_ID_LENGTH;
 }
 
+function normalizeCashOutBreakdown(
+  state: GameState,
+  lines: ChipCountLine[],
+  amountCents: number,
+  cashOutKind: CashOutKind
+): ChipCountLine[] {
+  if (lines.length > MAX_CHIP_BREAKDOWN_LINES) {
+    fail("INVALID_ARGUMENT", "Enter a valid chip count breakdown.");
+  }
+  const denominationsById = new Map(
+    state.settings.chipDenominations.map((denomination) => [denomination.id, denomination])
+  );
+  const seenIds = new Set<string>();
+  const normalized: ChipCountLine[] = [];
+  for (const line of lines) {
+    if (!isValidChipCountLine(line) || seenIds.has(line.denominationId)) {
+      fail("INVALID_ARGUMENT", "Enter a valid chip count breakdown.");
+    }
+    const denomination = denominationsById.get(line.denominationId);
+    if (!denomination || denomination.valueCents !== line.valueCents) {
+      fail("INVALID_ARGUMENT", "The chip value key changed. Review your chip counts and try again.");
+    }
+    seenIds.add(line.denominationId);
+    normalized.push({
+      denominationId: denomination.id,
+      label: denomination.label,
+      colorHex: denomination.colorHex,
+      valueCents: denomination.valueCents,
+      count: line.count
+    });
+  }
+  const totalCents = chipCountTotalCents(normalized);
+  if (!Number.isSafeInteger(totalCents) || totalCents !== amountCents) {
+    fail("INVALID_ARGUMENT", "The chip count breakdown does not match the cash-out amount.");
+  }
+  if (normalized.length === 0 && (cashOutKind !== "final" || amountCents !== 0)) {
+    fail("INVALID_ARGUMENT", "Enter at least one chip or choose an amount greater than zero.");
+  }
+  return normalized;
+}
+
 export async function proposeRoomAgreement(
   ctx: MutationCtx,
   args: {
@@ -238,6 +314,8 @@ export async function proposeRoomAgreement(
     guestSecret: string;
     kind: AgreementKind;
     category?: "poker" | "food";
+    cashOutKind?: CashOutKind;
+    chipCountBreakdown?: ChipCountLine[];
     amountCents: number;
     counterpartyPlayerId?: string;
     witnessPlayerId?: string;
@@ -259,15 +337,19 @@ export async function proposeRoomAgreement(
 
   const proposerPlayerId = liveSeatOf(room, guest);
   if (proposerPlayerId === null) fail("INVALID_ARGUMENT", "Pick your seat first.");
+  const state = room.state as GameState;
+  const cashOutKind: CashOutKind | undefined =
+    args.kind === "cash_out" ? (args.cashOutKind ?? "final") : undefined;
+  const minAmountCents = args.kind === "cash_out" && cashOutKind === "final" ? 0 : 1;
   if (
     !Number.isSafeInteger(args.amountCents) ||
-    args.amountCents <= 0 ||
+    args.amountCents < minAmountCents ||
     args.amountCents > MAX_AGREEMENT_CENTS
   ) {
-    const currencyCode = (room.state as GameState).settings.currencyCode;
+    const currencyCode = state.settings.currencyCode;
     fail(
       "INVALID_ARGUMENT",
-      `Enter an amount between ${formatPlainCurrency(1, currencyCode)} and ${formatPlainCurrency(MAX_AGREEMENT_CENTS, currencyCode)}.`
+      `Enter an amount between ${formatPlainCurrency(minAmountCents, currencyCode)} and ${formatPlainCurrency(MAX_AGREEMENT_CENTS, currencyCode)}.`
     );
   }
   if (args.note !== undefined && args.note.length > MAX_NOTE_LENGTH * 2) {
@@ -278,9 +360,13 @@ export async function proposeRoomAgreement(
     fail("INVALID_ARGUMENT", "Keep the note under 200 characters.");
   }
 
+  if (args.kind !== "cash_out" && (args.cashOutKind !== undefined || args.chipCountBreakdown !== undefined)) {
+    fail("INVALID_ARGUMENT", "Cash-out details are only valid for cash-outs.");
+  }
+
   let counterpartyPlayerId: string | undefined;
-  let witnessPlayerId: string | undefined;
   let category: "food" | undefined;
+  let chipCountBreakdown: ChipCountLine[] | undefined;
   if (args.kind === "bank") {
     if (args.category === "food") {
       fail("INVALID_ARGUMENT", "Bank buy-ins cannot be categorized as food.");
@@ -288,14 +374,26 @@ export async function proposeRoomAgreement(
     if (args.counterpartyPlayerId !== undefined) {
       fail("INVALID_ARGUMENT", "A bank buy-in has no other player.");
     }
-    if (args.witnessPlayerId !== undefined) {
-      if (!validSeatId(args.witnessPlayerId) || !isActiveSeat(room, args.witnessPlayerId)) {
-        fail("INVALID_ARGUMENT", "That player is no longer at the table.");
-      }
-      if (args.witnessPlayerId === proposerPlayerId) {
-        fail("INVALID_ARGUMENT", "Pick someone else to see your buy-in.");
-      }
-      witnessPlayerId = args.witnessPlayerId;
+  } else if (args.kind === "cash_out") {
+    if (args.category === "food") {
+      fail("INVALID_ARGUMENT", "Cash-outs cannot be categorized as food.");
+    }
+    if (args.counterpartyPlayerId !== undefined) {
+      fail("INVALID_ARGUMENT", "A cash-out has no other player.");
+    }
+    if (cashOutKind === "final" && currentFinalCashOutForPlayer(state.transactions, proposerPlayerId)) {
+      fail(
+        "INVALID_ARGUMENT",
+        "Your final cash-out is already recorded. Ask the host if it needs a correction."
+      );
+    }
+    if (args.chipCountBreakdown !== undefined) {
+      chipCountBreakdown = normalizeCashOutBreakdown(
+        state,
+        args.chipCountBreakdown,
+        args.amountCents,
+        cashOutKind!
+      );
     }
   } else {
     if (args.witnessPlayerId !== undefined) {
@@ -313,66 +411,114 @@ export async function proposeRoomAgreement(
     }
   }
 
-  const open = await ctx.db
-    .query("roomAgreements")
-    .withIndex("by_proposer_guest_id_and_status", (index) =>
-      index.eq("proposerGuestId", guest._id).eq("status", "open")
-    )
-    .take(MAX_OPEN_AGREEMENTS_PER_GUEST);
-  if (open.length >= MAX_OPEN_AGREEMENTS_PER_GUEST) {
-    fail("ROOM_LIMIT_REACHED", "Wait for answers to your open entries first.");
-  }
-  let bouncedCount = 0;
-  for (const status of ["bounced", "returned"] as const) {
-    bouncedCount += (await ctx.db
+  const selfRecorded = args.kind === "bank" || args.kind === "cash_out";
+  if (!selfRecorded) {
+    const open = await ctx.db
       .query("roomAgreements")
       .withIndex("by_proposer_guest_id_and_status", (index) =>
-        index.eq("proposerGuestId", guest._id).eq("status", status)
+        index.eq("proposerGuestId", guest._id).eq("status", "open")
       )
-      .take(MAX_BOUNCED_AGREEMENTS_PER_GUEST)).length;
-  }
-  if (bouncedCount >= MAX_BOUNCED_AGREEMENTS_PER_GUEST) {
-    fail("ROOM_LIMIT_REACHED", "Clear your bounced entries first.");
-  }
-
-  const draft = { kind: args.kind, category, amountCents: args.amountCents, note, proposerPlayerId, counterpartyPlayerId };
-  // The entry must apply to the room as it is now (players, amount, limits).
-  const checkError = dryRunError(
-    room,
-    agreementTransaction(draft, "agreement_check", { confirmedVia: "peer" }, new Date().toISOString())
-  );
-  if (checkError !== null) fail("INVALID_ARGUMENT", checkError);
-
-  // A propose/cancel loop can't flood the room with rows and expiry jobs. A
-  // retry with the same request id returned above without using a token.
-  const limit = await creationLimiter.limit(ctx, "agreementProposal", { key: guest._id });
-  if (!limit.ok) fail("ROOM_LIMIT_REACHED", "You're sending entries quickly. Try again in a few minutes.");
-
-  // Who may answer is fixed now: the phone on the counterparty (or named
-  // witness) seat at this moment, on this claim, or the host if none. The
-  // host's seat is always the host's to answer, from the host screen or the
-  // host's own phone.
-  const answerSeat = counterpartyPlayerId ?? witnessPlayerId;
-  const hostSeat = liveHostPlayerId(room);
-  const claims = await seatClaims(ctx, room);
-  const holder = answerSeat === undefined || answerSeat === hostSeat ? undefined : claims.get(answerSeat);
-  // The host screen can't see the host's own buy-in, so another phone must be
-  // able to (a seat with no phone would leave it waiting on nobody).
-  if (args.kind === "bank" && proposerPlayerId === hostSeat) {
-    const someoneCanSee = witnessPlayerId !== undefined
-      ? holder !== undefined
-      : [...claims.keys()].some((playerId) => playerId !== hostSeat);
-    if (!someoneCanSee) {
-      fail(
-        "INVALID_ARGUMENT",
-        witnessPlayerId !== undefined
-          ? `${agreementPlayerName(room.state as GameState, witnessPlayerId)} has no phone here to see it. Pick someone else, or record it on the host screen.`
-          : "Nobody else has a phone here to see it. Record it on the host screen instead."
-      );
+      .take(MAX_OPEN_AGREEMENTS_PER_GUEST);
+    if (open.length >= MAX_OPEN_AGREEMENTS_PER_GUEST) {
+      fail("ROOM_LIMIT_REACHED", "Wait for answers to your open entries first.");
+    }
+    let bouncedCount = 0;
+    for (const status of ["bounced", "returned"] as const) {
+      bouncedCount += (await ctx.db
+        .query("roomAgreements")
+        .withIndex("by_proposer_guest_id_and_status", (index) =>
+          index.eq("proposerGuestId", guest._id).eq("status", status)
+        )
+        .take(MAX_BOUNCED_AGREEMENTS_PER_GUEST)).length;
+    }
+    if (bouncedCount >= MAX_BOUNCED_AGREEMENTS_PER_GUEST) {
+      fail("ROOM_LIMIT_REACHED", "Clear your bounced entries first.");
     }
   }
 
+  const draft = {
+    kind: args.kind,
+    category,
+    cashOutKind,
+    chipCountBreakdown,
+    amountCents: args.amountCents,
+    note,
+    proposerPlayerId,
+    counterpartyPlayerId
+  };
+  // The entry must apply to the room as it is now (players, amount, limits).
+  const checkError = dryRunError(
+    room,
+    agreementTransaction(
+      draft,
+      "agreement_check",
+      { confirmedVia: selfRecorded ? "self" : "peer" },
+      new Date().toISOString()
+    )
+  );
+  if (checkError !== null) fail("INVALID_ARGUMENT", checkError);
+
+  // A propose/cancel loop can't flood the room with rows. A retry with the
+  // same request id returned above without using a token.
+  const limit = await creationLimiter.limit(ctx, "agreementProposal", { key: guest._id });
+  if (!limit.ok) fail("ROOM_LIMIT_REACHED", "You're sending entries quickly. Try again in a few minutes.");
+
   const now = Date.now();
+  if (args.kind === "bank" || args.kind === "cash_out") {
+    // Bank buy-ins and cash-outs need no witness: record immediately as a server-authored write.
+    const agreementId = await ctx.db.insert("roomAgreements", {
+      roomId: room._id,
+      kind: args.kind,
+      ...(cashOutKind !== undefined ? { cashOutKind } : {}),
+      ...(chipCountBreakdown !== undefined ? { chipCountBreakdown } : {}),
+      amountCents: args.amountCents,
+      ...(note !== undefined ? { note } : {}),
+      proposerGuestId: guest._id,
+      proposerPlayerId,
+      status: "recorded",
+      clientRequestId: args.clientRequestId,
+      createdAt: now,
+      decidedAt: now,
+      decidedByGuestId: guest._id,
+      confirmedVia: "self"
+    });
+    const transaction = agreementTransaction(
+      draft,
+      String(agreementId),
+      { confirmedVia: "self" },
+      new Date(now).toISOString()
+    );
+    const { state: nextState } = await commitRoomAction(
+      ctx,
+      room,
+      actionForTransaction(transaction),
+      {
+        actorLabel: `Recorded by ${agreementPlayerName(state, proposerPlayerId)}`,
+        actorSubscriberKey: guestSubscriberKey(guest._id),
+        clientActionId: `agreement_${String(agreementId)}`,
+        hostAuthored: false,
+        trustAgreementMetadata: true
+      }
+    );
+    const recorded = nextState.transactions.find(
+      (candidate) => candidate.agreementId === String(agreementId)
+    );
+    if (recorded) {
+      await ctx.db.patch(agreementId, { appliedTransactionId: recorded.id });
+    }
+    return agreementId;
+  }
+
+  // Who may answer is fixed now: the phone on the counterparty seat at this
+  // moment, on this claim, or the host if none. The host's seat is always the
+  // host's to answer, from the host screen or the host's own phone.
+  const hostSeat = liveHostPlayerId(room);
+  const claims = await seatClaims(ctx, room);
+  const holder =
+    counterpartyPlayerId === undefined || counterpartyPlayerId === hostSeat
+      ? undefined
+      : claims.get(counterpartyPlayerId);
+
   const agreementId = await ctx.db.insert("roomAgreements", {
     roomId: room._id,
     kind: args.kind,
@@ -382,14 +528,11 @@ export async function proposeRoomAgreement(
     proposerGuestId: guest._id,
     proposerPlayerId,
     ...(counterpartyPlayerId !== undefined ? { counterpartyPlayerId } : {}),
-    ...(witnessPlayerId !== undefined ? { witnessPlayerId } : {}),
     ...(holder ? { seatGuestId: holder._id, seatClaimedAt: holder.claimedAt } : {}),
     status: "open",
     clientRequestId: args.clientRequestId,
-    createdAt: now,
-    expiresAt: now + AGREEMENT_TTL_MS
+    createdAt: now
   });
-  await ctx.scheduler.runAfter(AGREEMENT_TTL_MS, internal.rooms.expireAgreement, { agreementId });
   await schedulePushForAgreementProposed(
     ctx,
     room,
@@ -399,8 +542,7 @@ export async function proposeRoomAgreement(
       category,
       amountCents: args.amountCents,
       proposerPlayerId,
-      counterpartyPlayerId,
-      witnessPlayerId
+      counterpartyPlayerId
     },
     guestSubscriberKey(guest._id)
   );
@@ -648,22 +790,6 @@ export async function setRoomPeerConfirm(
   const { room } = await requireHostController(ctx, args);
   await ctx.db.patch(room._id, { peerConfirm: args.on, lastActivityAt: Date.now() });
   if (!args.on) await cancelRoomAgreements(ctx, room._id, "peer_confirm_off");
-  return null;
-}
-
-/** Scheduled AGREEMENT_TTL_MS after a proposal: expires it if nobody answered. */
-export async function expireRoomAgreement(
-  ctx: MutationCtx,
-  args: { agreementId: Id<"roomAgreements"> }
-) {
-  const agreement = await ctx.db.get("roomAgreements", args.agreementId);
-  if (agreement?.status !== "open") return null;
-  const remaining = agreement.expiresAt - Date.now();
-  if (remaining > 0) {
-    await ctx.scheduler.runAfter(remaining, internal.rooms.expireAgreement, args);
-    return null;
-  }
-  await ctx.db.patch(agreement._id, { status: "expired", decidedAt: Date.now() });
   return null;
 }
 

@@ -1345,7 +1345,6 @@ describe("realtime sharing UI", () => {
         bounceReason: null,
         bouncedByHost: false,
         createdAt: Date.now(),
-        expiresAt: Date.now() + 30 * 60_000,
         decidedAt: null,
         confirmedByPlayerId: null,
         confirmedByName: null,
@@ -1507,6 +1506,29 @@ describe("realtime sharing UI", () => {
       fireEvent.click(within(guestModes()).getByRole("button", { name: "Chips" }));
       fireEvent.click(screen.getByRole("button", { name: "Something else? Ask the host" }));
       expect(screen.getByRole("dialog", { name: "Request transaction" })).toBeInTheDocument();
+    });
+
+    it("records a bank buy-in from Chips without a witness and returns to Table", async () => {
+      const remote = createDefaultGameState();
+      const fake = fakeTransport(remote);
+      const proposeAgreement = vi.fn(async (_args: Parameters<NonNullable<RoomTransport["proposeAgreement"]>>[0]) => "agreement_bank" as never);
+      Object.assign(fake.transport, { proposeAgreement });
+      openAsGuest(fake);
+      act(() => fake.emitGuest(guestRoom(remote)));
+      fireEvent.click(await within(guestModes()).findByRole("button", { name: "Chips" }));
+      fireEvent.click(screen.getByRole("button", { name: /\$20$/ }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Record buy-in" }));
+      });
+      expect(proposeAgreement.mock.calls[0]![0]).toMatchObject({
+        publicId: "room_public_123456",
+        guestSecret,
+        kind: "bank",
+        amountCents: 2000
+      });
+      expect(proposeAgreement.mock.calls[0]![0]).not.toHaveProperty("witnessPlayerId");
+      expect(within(guestModes()).getByRole("button", { name: "Table" })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByText("Bought in for $20.")).toHaveAttribute("role", "status");
     });
 
     it("keeps a Chips draft and its request id across tab switches, so a retry can't send twice", async () => {

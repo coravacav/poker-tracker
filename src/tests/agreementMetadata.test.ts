@@ -66,8 +66,25 @@ describe("transaction agreement metadata", () => {
     ).toBeNull();
 
     expect(
+      validateTransaction(
+        {
+          id: "transaction_cash_out",
+          type: "bank_cash_out",
+          cashOutKind: "final",
+          createdAt: "2026-11-14T20:00:00.000Z",
+          amountCents: 2000,
+          fromPlayerId: maya.id,
+          proposedByPlayerId: maya.id,
+          agreementId: "agreement_cash_out",
+          confirmedVia: "self"
+        },
+        players
+      )
+    ).toBeNull();
+
+    expect(
       validateTransaction(agreedGift(state, { type: "player_owes" }), players)
-    ).toMatch(/only valid for player gifts and buy-ins/);
+    ).toMatch(/only valid for player gifts, buy-ins, and cash-outs/);
     expect(
       validateTransaction(agreedGift(state, { proposedByPlayerId: "player_missing" }), players)
     ).toMatch(/proposing player/);
@@ -83,6 +100,43 @@ describe("transaction agreement metadata", () => {
     expect(
       validateTransaction(agreedGift(state, { confirmedVia: "email" as never }), players)
     ).toMatch(/how the entry was confirmed/);
+    expect(
+      validateTransaction(
+        {
+          id: "transaction_bank_self",
+          type: "bank_buy_in",
+          createdAt: "2026-11-14T20:00:00.000Z",
+          amountCents: 2000,
+          toPlayerId: maya.id,
+          proposedByPlayerId: maya.id,
+          agreementId: "agreement_bank_self",
+          confirmedVia: "self"
+        },
+        players
+      )
+    ).toBeNull();
+    expect(
+      validateTransaction(
+        agreedGift(state, { confirmedVia: "self", confirmedByPlayerId: undefined }),
+        players
+      )
+    ).toMatch(/Only bank buy-ins/);
+    expect(
+      validateTransaction(
+        {
+          id: "transaction_bank_self_other",
+          type: "bank_buy_in",
+          createdAt: "2026-11-14T20:00:00.000Z",
+          amountCents: 2000,
+          toPlayerId: maya.id,
+          proposedByPlayerId: maya.id,
+          confirmedByPlayerId: dev.id,
+          agreementId: "agreement_bank_self",
+          confirmedVia: "self"
+        },
+        players
+      )
+    ).toMatch(/no other confirmer/);
     expect(validateTransaction(agreedGift(state, { confirmedByPlayerId: jon.id }), players)).toBeNull();
   });
 

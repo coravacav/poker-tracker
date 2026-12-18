@@ -290,13 +290,11 @@ test("the host plays on their phone too, through a one-time link that opens thei
   await expect(phone.getByText("Nothing waiting on you.")).toBeVisible({ timeout: 30_000 });
   expect(await scrollsSideways(phone)).toBe(false);
 
-  // Alex buys in from the phone; Blair saw it.
+  // Alex buys in from the phone right away — no witness needed.
   await openGuestTab(phone, "Chips");
   await phone.getByRole("button", { name: "1 buy-in $20" }).click();
-  await phone.getByRole("button", { name: "Ask for a witness" }).click();
-  await expect(phone.getByText(/^Sent\./)).toBeVisible();
-  await openGuestTab(blair, "Inbox");
-  await blair.getByRole("article", { name: /Alex.*bank/i }).getByRole("button", { name: "I saw it" }).click({ timeout: 30_000 });
+  await phone.getByRole("button", { name: "Record buy-in" }).click();
+  await expect(phone.getByText("Bought in for $20.")).toBeVisible({ timeout: 30_000 });
 
   // Both show on the host screen.
   await openMode(host, "Play");

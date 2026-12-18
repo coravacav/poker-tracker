@@ -34,6 +34,7 @@ export function agreementPlayerName(state: GameState, playerId: string | undefin
  */
 export function hostAnswerRole(room: Doc<"rooms">, agreement: Agreement): "self" | "seat" | "bank" | null {
   const hostSeat = liveHostPlayerId(room);
+  if (agreement.kind === "cash_out") return null;
   if (agreement.kind === "bank") {
     if (hostSeat === null) return "bank";
     return hostSeat === agreement.proposerPlayerId ? null : "self";
@@ -50,7 +51,7 @@ export function hostAnswerRole(room: Doc<"rooms">, agreement: Agreement): "self"
  */
 export function canHostOverrideAgreement(room: Doc<"rooms">, agreement: Agreement): boolean {
   const hostSeat = liveHostPlayerId(room);
-  if (agreement.kind === "bank") return false;
+  if (agreement.kind === "bank" || agreement.kind === "cash_out") return false;
   if (hostSeat !== null && agreement.proposerPlayerId === hostSeat) return false;
   return isActiveSeat(room, agreement.counterpartyPlayerId);
 }
@@ -87,6 +88,7 @@ export function guestAnswerBlock(
   if (seat === null) return "no_seat";
   // A seated host phone's seat is the host's seat (see liveSeatOf).
   const hostPhone = guest.hostPhone === true;
+  if (agreement.kind === "cash_out") return "own";
   if (agreement.kind !== "bank") {
     if (agreement.counterpartyPlayerId !== seat) return "not_counterparty";
     if (hostPhone) return null;
@@ -114,6 +116,10 @@ export function agreementView(state: GameState, agreement: Agreement, hostSeat: 
     id: agreement._id,
     kind: agreement.kind,
     ...(agreement.category !== undefined ? { category: agreement.category } : {}),
+    ...(agreement.cashOutKind !== undefined ? { cashOutKind: agreement.cashOutKind } : {}),
+    ...(agreement.chipCountBreakdown !== undefined
+      ? { chipCountBreakdown: agreement.chipCountBreakdown }
+      : {}),
     amountCents: agreement.amountCents,
     note: agreement.note ?? null,
     proposerPlayerId: agreement.proposerPlayerId,
@@ -126,6 +132,7 @@ export function agreementView(state: GameState, agreement: Agreement, hostSeat: 
     // host's own seat is answered by the host, as that player.)
     hostAnswers:
       agreement.kind !== "bank" &&
+      agreement.kind !== "cash_out" &&
       agreement.seatGuestId === undefined &&
       agreement.counterpartyPlayerId !== hostSeat,
     // Returned entries read as bounced: back with the proposer either way.
@@ -134,7 +141,6 @@ export function agreementView(state: GameState, agreement: Agreement, hostSeat: 
     bounceReason: agreement.bounceReason ?? null,
     bouncedByHost: agreement.status === "returned" && agreement.decidedByHost === true,
     createdAt: agreement.createdAt,
-    expiresAt: agreement.expiresAt,
     decidedAt: agreement.decidedAt ?? null,
     confirmedByPlayerId: agreement.confirmedByPlayerId ?? null,
     confirmedByName: name(agreement.confirmedByPlayerId),

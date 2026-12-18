@@ -108,7 +108,7 @@ function hostSeatRow(view: Awaited<ReturnType<typeof hostView>>) {
 }
 
 describe("the host's own phone", () => {
-  it("can't buy in from the phone when nobody else has a phone to see it", async () => {
+  it("buys in from the phone right away, even when nobody else has a phone", async () => {
     const test = setup();
     const snapshot = createDefaultGameState();
     await test.mutation(api.rooms.create, {
@@ -120,10 +120,22 @@ describe("the host's own phone", () => {
       controllerId,
       peerConfirm: true
     });
-    await test.mutation(api.rooms.setHostPlayer, { publicId, hostSecret, playerId: snapshot.players[0]!.id });
+    const alexId = snapshot.players[0]!.id;
+    await test.mutation(api.rooms.setHostPlayer, { publicId, hostSecret, playerId: alexId });
     await makeLink(test);
     await pair(test);
-    await expect(propose(test, "phone", { kind: "bank" })).rejects.toThrow(/Nobody else has a phone/);
+    const agreementId = await propose(test, "phone", { kind: "bank" });
+    const host = await hostView(test);
+    expect(host.needsHost.answer).toEqual([]);
+    expect((host.state as GameState).transactions).toEqual([
+      expect.objectContaining({
+        type: "bank_buy_in",
+        toPlayerId: alexId,
+        amountCents: 2000,
+        agreementId,
+        confirmedVia: "self"
+      })
+    ]);
   });
 
   it("joins in the host's seat with the host's one-time link", async () => {
@@ -242,26 +254,26 @@ describe("the host's own phone", () => {
     await test.mutation(api.rooms.hostConfirmAgreement, { publicId, hostSecret, controllerId, agreementId: buy, answer: "confirm" });
     expect((await guestView(test, "phone")).agreements.needsMe).toEqual([]);
 
-    // The phone witnesses other players' bank buy-ins.
+    // Other players' bank buy-ins record immediately without needing the host's phone to witness.
     const bank = await propose(test, "maya", { kind: "bank" });
-    expect(await confirm(test, "phone", bank)).toMatchObject({ status: "recorded" });
+    expect((await guestView(test, "phone")).agreements.needsMe).toEqual([]);
+    expect(
+      ((await hostView(test)).state as GameState).transactions.find((transaction) => transaction.agreementId === bank)
+    ).toMatchObject({ type: "bank_buy_in", toPlayerId: seats.maya, confirmedVia: "self" });
   });
 
-  it("sends the host's own buy-in for another player to see, not the host screen", async () => {
+  it("records the host's own buy-in right away, while give still goes to the other player", async () => {
     const { test, seats } = await createRoom();
     await makeLink(test);
     await pair(test);
     const bank = await propose(test, "phone", { kind: "bank" });
-    expect((await hostView(test)).needsHost.answer.map((entry) => entry.id)).not.toContain(bank);
-    await expect(
-      test.mutation(api.rooms.hostConfirmAgreement, { publicId, hostSecret, controllerId, agreementId: bank, answer: "confirm" })
-    ).rejects.toThrow(/own buy-in/);
-    expect(await confirm(test, "maya", bank)).toMatchObject({ status: "recorded" });
+    expect((await hostView(test)).needsHost.answer).toEqual([]);
+    expect((await guestView(test, "maya")).agreements.needsMe).toEqual([]);
+    expect(
+      ((await hostView(test)).state as GameState).transactions.find((transaction) => transaction.agreementId === bank)
+    ).toMatchObject({ type: "bank_buy_in", toPlayerId: seats.alex, confirmedVia: "self" });
 
-    // Only someone with a phone can see it.
-    await expect(propose(test, "phone", { kind: "bank", witnessPlayerId: seats.priya })).rejects.toThrow(/Priya has no phone/);
-
-    // And a give from the phone goes to the other player like anyone's: visible in waiting,
+    // A give from the phone still goes to the other player like anyone's: visible in waiting,
     // and the host screen still cannot confirm the host's own proposal.
     const give = await propose(test, "phone", { kind: "give", counterpartyPlayerId: seats.jon });
     expect((await hostView(test)).needsHost.waiting.map((entry) => entry.id)).toContain(give);

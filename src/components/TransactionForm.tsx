@@ -321,8 +321,11 @@ export function TransactionForm({
               {finalChipLines.map((line) => (
                 <label className="chip-count-line" key={line.denominationId}>
                   <span className="chip-swatch" style={{ backgroundColor: line.colorHex }} />
-                  <span>{line.label}</span>
-                  <span>{formatCurrency(line.valueCents)}</span>
+                  <span className="chip-count-name">
+                    {line.label}
+                    <small>{formatCurrency(line.valueCents)} each</small>
+                  </span>
+                  <span className="chip-unit-value">{formatCurrency(line.valueCents)}</span>
                   <input
                     aria-label={`${line.label} chip count`}
                     inputMode="numeric"

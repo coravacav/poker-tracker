@@ -93,11 +93,21 @@ export const agreementResultValidator = v.object({
   status: agreementStatusValidator,
   reason: v.union(agreementClosedReasonValidator, v.null())
 });
+export const cashOutKindValidator = v.union(v.literal("final"), v.literal("partial"));
+export const chipCountLineValidator = v.object({
+  denominationId: v.string(),
+  label: v.string(),
+  colorHex: v.string(),
+  valueCents: v.number(),
+  count: v.number()
+});
 /** One agreed (or proposed) entry, with player names from the room's game. */
 export const agreementViewValidator = v.object({
   id: v.id("roomAgreements"),
-  kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+  kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank"), v.literal("cash_out")),
   category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
+  cashOutKind: v.optional(cashOutKindValidator),
+  chipCountBreakdown: v.optional(v.array(chipCountLineValidator)),
   amountCents: v.number(),
   note: v.union(v.string(), v.null()),
   proposerPlayerId: v.string(),
@@ -114,12 +124,10 @@ export const agreementViewValidator = v.object({
   /** Bounced by the host (not a player), so it isn't in the host's Needs you. */
   bouncedByHost: v.boolean(),
   createdAt: v.number(),
-  /** Open entries expire then; the server flips them to "expired" shortly after. */
-  expiresAt: v.number(),
   decidedAt: v.union(v.number(), v.null()),
   confirmedByPlayerId: v.union(v.string(), v.null()),
   confirmedByName: v.union(v.string(), v.null()),
-  confirmedVia: v.union(v.literal("peer"), v.literal("host"), v.null()),
+  confirmedVia: v.union(v.literal("peer"), v.literal("host"), v.literal("self"), v.null()),
   transactionId: v.union(v.string(), v.null()),
   /** The recorded entry was voided by the host since. */
   voided: v.boolean()

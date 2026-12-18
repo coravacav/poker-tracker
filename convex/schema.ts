@@ -235,16 +235,29 @@ export default defineSchema({
     .index("by_guest_id", ["guestId"])
     .index("by_guest_id_and_status", ["guestId", "status"]),
 
-  // An entry one seated guest proposed and another player confirms: "give"
-  // and "buy" are player_gave entries with the counterparty seat, "bank" is a
-  // bank_buy_in for the proposer that any other seated player (or the named
-  // witness, or the host) saw. Recorded by the server once confirmed; the
-  // host only steps in for seats with no phone and for bounced entries.
+  // An entry one seated guest submitted in a "Players confirm each other" room:
+  // "give" and "buy" are player_gave entries confirmed by the counterparty seat
+  // (or the host for seats with no phone / bounced entries); "bank" (bank_buy_in)
+  // and "cash_out" (bank_cash_out) are recorded immediately with no witness needed.
   roomAgreements: defineTable({
     roomId: v.id("rooms"),
-    kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+    kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank"), v.literal("cash_out")),
     // Optional transfer category ("food" for food/non-poker expenses; absent means "poker").
     category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
+    // cash_out only: final end-of-night chip count or mid-game partial payout.
+    cashOutKind: v.optional(v.union(v.literal("final"), v.literal("partial"))),
+    // cash_out only: optional per-denomination chip breakdown matching amountCents.
+    chipCountBreakdown: v.optional(
+      v.array(
+        v.object({
+          denominationId: v.string(),
+          label: v.string(),
+          colorHex: v.string(),
+          valueCents: v.number(),
+          count: v.number()
+        })
+      )
+    ),
     amountCents: v.number(),
     note: v.optional(v.string()),
     proposerGuestId: v.id("roomGuests"),
@@ -261,6 +274,7 @@ export default defineSchema({
     // "bounced": a player said it wasn't right and it waits on the host.
     // "returned": the host said Not right or dismissed it, so it is back
     // with the proposer only. Both show as bounced to the proposer.
+    // "expired": legacy status kept for historical rows (new entries do not expire).
     status: v.union(
       v.literal("open"),
       v.literal("bounced"),
@@ -284,13 +298,14 @@ export default defineSchema({
     bounceReason: v.optional(v.string()),
     clientRequestId: v.string(),
     createdAt: v.number(),
-    expiresAt: v.number(),
+    // Legacy expiry timestamp kept optional for historical rows; open entries no longer expire.
+    expiresAt: v.optional(v.number()),
     decidedAt: v.optional(v.number()),
     // The guest who confirmed or bounced it, or the host.
     decidedByGuestId: v.optional(v.id("roomGuests")),
     decidedByHost: v.optional(v.boolean()),
     confirmedByPlayerId: v.optional(v.string()),
-    confirmedVia: v.optional(v.union(v.literal("peer"), v.literal("host"))),
+    confirmedVia: v.optional(v.union(v.literal("peer"), v.literal("host"), v.literal("self"))),
     // The host dismissed a bounced entry (now "returned").
     hostDismissedAt: v.optional(v.number()),
     appliedTransactionId: v.optional(v.string())

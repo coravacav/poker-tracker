@@ -7,22 +7,19 @@ import {
   agreementTime,
   bouncedByLine,
   closedNotice,
-  isExpired,
   waitingOnLine,
   type AgreementRequest
 } from "./guestPlay/agreementText";
-import { useNow } from "./guestPlay/useNow";
 
-/** Entries in the host's Needs you right now: open ones that haven't expired, and bounced ones. */
-export function hostNeedsCount(needs: Needs | undefined, nowMs: number): number {
+/** Entries in the host's Needs you right now: open ones and bounced ones. */
+export function hostNeedsCount(needs: Needs | undefined): number {
   if (!needs) return 0;
-  return needs.answer.filter((agreement) => !isExpired(agreement, nowMs)).length + needs.bounced.length;
+  return needs.answer.length + needs.bounced.length;
 }
 
 /** Open peer-to-peer entries currently waiting on another player's phone. */
-export function hostWaitingCount(needs: Needs | undefined, nowMs: number): number {
-  if (!needs?.waiting) return 0;
-  return needs.waiting.filter((agreement) => !isExpired(agreement, nowMs)).length;
+export function hostWaitingCount(needs: Needs | undefined): number {
+  return needs?.waiting?.length ?? 0;
 }
 
 const answerLabels = { self: "as you", bank: "bank buy-in" } as const;
@@ -47,11 +44,10 @@ export function HostAgreementNeeds({
 }) {
   const formatCurrency = useFormatCurrency();
   const format = (cents: number) => formatCurrency(cents, { trimWholeCents: true });
-  const now = useNow(needs.answer.length > 0 || (needs.waiting?.length ?? 0) > 0);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState<string | null>(null);
-  const answer = needs.answer.filter((agreement) => !isExpired(agreement, now));
-  const waiting = (needs.waiting ?? []).filter((agreement) => !isExpired(agreement, now));
+  const answer = needs.answer;
+  const waiting = needs.waiting ?? [];
   const count = answer.length + needs.bounced.length;
   if (count === 0 && waiting.length === 0 && notice === null) return null;
 

@@ -395,12 +395,10 @@ export function useTransactionNotifications(
       });
     }
 
-    const now = Date.now();
     for (const agreement of currentOpenAgreements) {
       const id = String(agreement.id);
       if (seenOpenAgreementIdsRef.current.has(id)) continue;
       seenOpenAgreementIdsRef.current.add(id);
-      if (agreement.expiresAt <= now) continue;
       newAlerts.push({
         id: `agreement:${id}:open`,
         tag: `agreement:${id}:open`,

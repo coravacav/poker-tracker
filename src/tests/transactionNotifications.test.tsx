@@ -361,7 +361,6 @@ describe("useTransactionNotifications hook", () => {
       bounceReason: null,
       bouncedByHost: false,
       createdAt: Date.now(),
-      expiresAt: Date.now() + 60_000,
       decidedAt: null,
       confirmedByPlayerId: null,
       confirmedByName: null,

@@ -405,20 +405,31 @@ describe("room push subscriptions & transaction notifications", () => {
     const afterUnreg = await test.query(api.rooms.guestView, { publicId, guestSecret: guestASecret });
     expect(afterUnreg.pushSubscribed).toBe(false);
 
-    // 5. Maya proposes a buy-in naming Priya as witness -> only Priya gets pushed.
+    // 5. Maya buys in from the bank -> records immediately with no witness push to anyone.
     capturedRequests = [];
-    const bankAgreementId = await test.mutation(api.rooms.proposeAgreement, {
+    await test.mutation(api.rooms.proposeAgreement, {
       publicId,
       guestSecret: guestASecret,
       kind: "bank",
       amountCents: 5000,
-      witnessPlayerId: priya.id,
       clientRequestId: "proposal_bank_1234567890"
+    });
+    await flushImmediateScheduled(test);
+    expect(capturedRequests).toEqual([]);
+
+    // 6. Maya proposes a buy from Priya -> Priya gets pushed; Priya bounces -> Maya gets bounced push once opted back in.
+    capturedRequests = [];
+    const priyaAgreementId = await test.mutation(api.rooms.proposeAgreement, {
+      publicId,
+      guestSecret: guestASecret,
+      kind: "buy",
+      amountCents: 5000,
+      counterpartyPlayerId: priya.id,
+      clientRequestId: "proposal_buy_priya_123456"
     });
     await flushImmediateScheduled(test);
     expect(capturedRequests.map((req) => req.url)).toEqual([subPriya.endpoint]);
 
-    // 6. Priya bounces it -> Maya opted out so 0 pushes; if Maya opts back in, bounced pushes go to Maya.
     capturedRequests = [];
     await test.mutation(api.rooms.registerGuestPushSubscription, {
       publicId,
@@ -430,8 +441,8 @@ describe("room push subscriptions & transaction notifications", () => {
     await test.mutation(api.rooms.bounceAgreement, {
       publicId,
       guestSecret: guestCSecret,
-      agreementId: bankAgreementId,
-      reason: "Only saw $25"
+      agreementId: priyaAgreementId,
+      reason: "Only gave $25"
     });
     await flushImmediateScheduled(test);
     expect(capturedRequests.map((req) => req.url)).toEqual([subMaya.endpoint]);
@@ -441,7 +452,7 @@ describe("room push subscriptions & transaction notifications", () => {
       )
     );
     expect(bouncePayload.kind).toBe("agreement_bounced");
-    expect(bouncePayload.body).toContain("Only saw $25");
+    expect(bouncePayload.body).toContain("Only gave $25");
   });
 
   it("suppresses host self-authored transactions on the acting host device while notifying other host devices", async () => {

@@ -71,6 +71,31 @@ describe("TransactionTable chip breakdown", () => {
     expect(flipButtons[1]).not.toBeDisabled();
   });
 
+  it("labels self-recorded bank buy-ins with who recorded them", () => {
+    render(
+      <TransactionTable
+        dispatch={vi.fn()}
+        players={[{ id: "maya", name: "Maya", seatIndex: 0, isActive: true }]}
+        readOnly={false}
+        transactions={[
+          {
+            id: "self-buy-in",
+            type: "bank_buy_in",
+            createdAt: "2026-01-01T00:00:00Z",
+            amountCents: 2000,
+            toPlayerId: "maya",
+            proposedByPlayerId: "maya",
+            agreementId: "agreement_self",
+            confirmedVia: "self"
+          }
+        ]}
+        variant="compact"
+      />
+    );
+
+    expect(screen.getByText("Recorded by Maya")).toBeInTheDocument();
+  });
+
   it("labels player gifts and debts with their explicit direction", () => {
     render(
       <TransactionTable

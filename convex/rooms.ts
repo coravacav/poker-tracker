@@ -31,7 +31,6 @@ import {
   cancelOwnRoomAgreement,
   closeInactiveRoomAgreements,
   dismissOwnRoomAgreement,
-  expireRoomAgreement,
   hostAnswerRoomAgreement,
   hostResolveBouncedRoomAgreement,
   proposeRoomAgreement,
@@ -67,6 +66,8 @@ import {
 } from "./lib/roomPush";
 import {
   agreementResultValidator,
+  cashOutKindValidator,
+  chipCountLineValidator,
   endResultValidator,
   guestRoomValidator,
   guestViewValidator,
@@ -169,17 +170,19 @@ export const claimSeat = mutation({
 });
 
 /**
- * A seated guest proposes an entry another player confirms ("Players confirm
- * each other" rooms only): give (I gave them chips), buy (I bought chips from
- * them), or bank (I bought in; any other seated player, or the named witness,
- * or the host says "I saw it"). Idempotent on clientRequestId.
+ * A seated guest submits an entry ("Players confirm each other" rooms only):
+ * give (I gave them chips) or buy (I bought chips from them), confirmed by the
+ * other player, or bank (I bought in) / cash_out (I cashed out), recorded
+ * immediately with no witness needed. Idempotent on clientRequestId.
  */
 export const proposeAgreement = mutation({
   args: {
     publicId: v.string(),
     guestSecret: v.string(),
-    kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank")),
+    kind: v.union(v.literal("give"), v.literal("buy"), v.literal("bank"), v.literal("cash_out")),
     category: v.optional(v.union(v.literal("poker"), v.literal("food"))),
+    cashOutKind: v.optional(cashOutKindValidator),
+    chipCountBreakdown: v.optional(v.array(chipCountLineValidator)),
     amountCents: v.number(),
     counterpartyPlayerId: v.optional(v.string()),
     witnessPlayerId: v.optional(v.string()),
@@ -483,11 +486,14 @@ export const closeRoomAgreements = internalMutation({
   handler: closeInactiveRoomAgreements
 });
 
-/** Expires an agreement nobody answered (scheduled when it is proposed). */
+/**
+ * Deprecated: open agreements no longer expire. Kept as a no-op so jobs
+ * scheduled before that change resolve harmlessly.
+ */
 export const expireAgreement = internalMutation({
   args: { agreementId: v.id("roomAgreements") },
   returns: v.null(),
-  handler: expireRoomAgreement
+  handler: async () => null
 });
 
 export const decideGuestTransaction = mutation({

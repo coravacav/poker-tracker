@@ -11,7 +11,6 @@ import { MAX_ROOM_ACTIONS } from "../src/session/roomProtocol";
 import { createDefaultGameState } from "../src/state/seedGame";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { AGREEMENT_TTL_MS } from "./lib/roomAgreements";
 import { ACTIVE_ROOM_IDLE_MS, ENDED_DETAIL_RETENTION_MS } from "./lib/roomLifecycle";
 import schema from "./schema";
 
@@ -81,8 +80,16 @@ async function propose(
   test: Test,
   guest: keyof typeof secrets,
   proposal: {
-    kind: "give" | "buy" | "bank";
+    kind: "give" | "buy" | "bank" | "cash_out";
     category?: "poker" | "food";
+    cashOutKind?: "final" | "partial";
+    chipCountBreakdown?: Array<{
+      denominationId: string;
+      label: string;
+      colorHex: string;
+      valueCents: number;
+      count: number;
+    }>;
     amountCents?: number;
     counterpartyPlayerId?: string;
     witnessPlayerId?: string;
@@ -198,7 +205,6 @@ describe("peer agreements: recording", () => {
     const mayaInbox = (await guestView(test, "maya")).agreements;
     expect(mayaInbox.mine.map((agreement) => agreement.id)).toEqual([agreementId]);
     expect(mayaInbox.needsMe).toEqual([]);
-    expect(jonInbox.needsMe[0]!.expiresAt - jonInbox.needsMe[0]!.createdAt).toBe(AGREEMENT_TTL_MS);
 
     expect(await confirm(test, "jon", agreementId)).toEqual({ status: "recorded", reason: null });
 
@@ -255,33 +261,45 @@ describe("peer agreements: recording", () => {
     expect(nets(state, seats)).toMatchObject({ maya: -2000, jon: 2000 });
   });
 
-  it("records a bank buy-in when another seated player saw it", async () => {
+  it("records a bank buy-in immediately with no witness", async () => {
     const { test, seats } = await createRoom({ seated: ["maya", "jon", "priya"] });
-    const agreementId = await propose(test, "maya", { kind: "bank" });
-    expect((await guestView(test, "jon")).agreements.needsMe.map((agreement) => agreement.id)).toEqual([agreementId]);
-    expect((await guestView(test, "priya")).agreements.needsMe.map((agreement) => agreement.id)).toEqual([agreementId]);
-    expect((await guestView(test, "maya")).agreements.needsMe).toEqual([]);
+    const clientRequestId = requestId();
+    const agreementId = await propose(test, "maya", { kind: "bank", clientRequestId });
+    // Retry with the same request id is idempotent and does not double-record.
+    expect(await propose(test, "maya", { kind: "bank", clientRequestId })).toBe(agreementId);
+    // No other player or the host is asked to witness it.
+    expect((await guestView(test, "jon")).agreements.needsMe).toEqual([]);
+    expect((await guestView(test, "priya")).agreements.needsMe).toEqual([]);
+    const mayaView = await guestView(test, "maya");
+    expect(mayaView.agreements.mine).toEqual([]);
+    expect(mayaView.agreements.recentDone[0]).toMatchObject({
+      id: agreementId,
+      kind: "bank",
+      status: "recorded",
+      confirmedVia: "self",
+      confirmedByPlayerId: null
+    });
 
-    await confirm(test, "priya", agreementId);
     const host = await hostView(test);
+    expect(host.needsHost.answer).toEqual([]);
     const state = host.state as GameState;
-    const [entry] = agreedEntries(state);
+    const entries = agreedEntries(state);
+    expect(entries).toHaveLength(1);
+    const [entry] = entries;
     expect(entry).toMatchObject({
       type: "bank_buy_in",
       toPlayerId: seats.maya,
       amountCents: 2000,
       proposedByPlayerId: seats.maya,
-      confirmedByPlayerId: seats.priya,
-      confirmedVia: "peer"
+      confirmedVia: "self"
     });
+    expect(entry!.confirmedByPlayerId).toBeUndefined();
     expect(entry!.category).toBeUndefined();
     expect(nets(state, seats)).toMatchObject({ maya: -2000, mayaBankBuyIns: 2000 });
     expect(host.activity.events[0]).toMatchObject({
       summary: "Maya bought in for $20.00",
-      actorLabel: "Maya · seen by Priya"
+      actorLabel: "Recorded by Maya"
     });
-    // Jon's chance to witness is gone.
-    expect((await guestView(test, "jon")).agreements.needsMe).toEqual([]);
   });
 
   it("applies a double confirm once", async () => {
@@ -358,22 +376,16 @@ describe("peer agreements: who may answer", () => {
     expect(host.activity.events[0]!.actorLabel).toBe("Maya · confirmed by the host");
   });
 
-  it("never lets the beneficiary witness their own bank buy-in, and honors a named witness", async () => {
+  it("ignores legacy witnessPlayerId on bank buy-ins and records immediately", async () => {
     const { test, seats } = await createRoom({ seated: ["maya", "jon", "priya"] });
-    await expect(propose(test, "maya", { kind: "bank", witnessPlayerId: seats.maya })).rejects.toThrow(/someone else/);
-    const open = await propose(test, "maya", { kind: "bank" });
-    await expect(confirm(test, "maya", open)).rejects.toThrow(/your own entry/);
-
-    const named = await propose(test, "maya", { kind: "bank", witnessPlayerId: seats.jon });
-    expect((await guestView(test, "priya")).agreements.needsMe.map((agreement) => agreement.id)).toEqual([open]);
-    expect(
-      (await guestView(test, "jon")).agreements.needsMe.map((agreement) => agreement.id).sort()
-    ).toEqual([open, named].sort());
-    await expect(confirm(test, "priya", named)).rejects.toThrow(/asked Jon to see this/);
-    expect(await confirm(test, "jon", named)).toMatchObject({ status: "recorded" });
-    expect(agreedEntries((await hostView(test)).state as GameState)[0]).toMatchObject({
-      confirmedByPlayerId: seats.jon
+    const agreementId = await propose(test, "maya", { kind: "bank", witnessPlayerId: seats.jon });
+    expect(await agreementRow(test, agreementId)).toMatchObject({
+      status: "recorded",
+      confirmedVia: "self"
     });
+    expect((await guestView(test, "jon")).agreements.needsMe).toEqual([]);
+    expect((await guestView(test, "priya")).agreements.needsMe).toEqual([]);
+    expect(agreedEntries((await hostView(test)).state as GameState)).toHaveLength(1);
   });
 
   it("refuses a revoked confirmer and cancels a revoked proposer's entries", async () => {
@@ -458,18 +470,26 @@ describe("peer agreements: who may answer", () => {
     expect(await test.run(async (ctx) => await ctx.db.query("roomAgreements").take(10))).toEqual([]);
   });
 
-  it("expires an entry nobody answered within 30 minutes", async () => {
+  it("keeps open entries answerable without expiring, even with a legacy expiresAt", async () => {
     vi.useFakeTimers();
     const { test, seats } = await createRoom();
-    const late = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
-    const unanswered = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
-    vi.advanceTimersByTime(AGREEMENT_TTL_MS + 1000);
-    // Answered after expiry (before the scheduled job ran): expired, not recorded.
-    expect(await confirm(test, "jon", late)).toEqual({ status: "expired", reason: null });
+    const openLater = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
+    const legacy = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
+    await test.run(async (ctx) => {
+      await ctx.db.patch(legacy, { expiresAt: Date.now() + 30 * 60 * 1000 });
+    });
+    vi.advanceTimersByTime(4 * 60 * 60 * 1000);
+    await test.mutation(internal.rooms.expireAgreement, { agreementId: legacy });
     await test.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await agreementRow(test, unanswered))?.status).toBe("expired");
-    expect((await guestView(test, "jon")).agreements.needsMe).toEqual([]);
-    expect(agreedEntries((await hostView(test)).state as GameState)).toEqual([]);
+    expect((await agreementRow(test, openLater))?.status).toBe("open");
+    expect((await agreementRow(test, legacy))?.status).toBe("open");
+    expect((await guestView(test, "jon")).agreements.needsMe.map((entry) => entry.id)).toEqual([
+      openLater,
+      legacy
+    ]);
+    expect(await confirm(test, "jon", openLater)).toEqual({ status: "recorded", reason: null });
+    expect(await confirm(test, "jon", legacy)).toEqual({ status: "recorded", reason: null });
+    expect(agreedEntries((await hostView(test)).state as GameState)).toHaveLength(2);
   });
 
   it("only works while the host has players confirming each other", async () => {
@@ -525,7 +545,7 @@ describe("peer agreements: the host", () => {
       "Maya · confirmed by the host"
     ]);
     // A stale controller tab can't answer.
-    const other = await propose(test, "maya", { kind: "bank" });
+    const other = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.priya });
     await expect(
       test.mutation(api.rooms.hostConfirmAgreement, {
         publicId,
@@ -537,20 +557,27 @@ describe("peer agreements: the host", () => {
     ).rejects.toThrow(/Another tab/);
   });
 
-  it("can always witness a bank buy-in", async () => {
+  it("does not need to approve bank buy-ins, but can void them", async () => {
     const { test, seats } = await createRoom();
-    const agreementId = await propose(test, "maya", { kind: "bank", witnessPlayerId: seats.jon });
-    expect((await hostView(test)).needsHost.answer).toEqual([
-      expect.objectContaining({ id: agreementId, answerAs: "bank" })
-    ]);
-    await hostAnswer(test, agreementId);
+    const agreementId = await propose(test, "maya", { kind: "bank" });
     const host = await hostView(test);
-    expect(agreedEntries(host.state as GameState)[0]).toMatchObject({
+    expect(host.needsHost.answer).toEqual([]);
+    const [entry] = agreedEntries(host.state as GameState);
+    expect(entry).toMatchObject({
       type: "bank_buy_in",
       toPlayerId: seats.maya,
-      confirmedVia: "host"
+      confirmedVia: "self"
     });
-    expect(host.activity.events[0]!.actorLabel).toBe("Maya · seen by the host");
+    expect(host.activity.events[0]!.actorLabel).toBe("Recorded by Maya");
+
+    await hostAction(test, host.version, {
+      type: "void_transaction",
+      transactionId: entry!.id,
+      reason: "Entered twice"
+    });
+    expect(
+      (await guestView(test, "maya")).agreements.recentDone.find((agreement) => agreement.id === agreementId)
+    ).toMatchObject({ voided: true });
   });
 
   it("settles a bounced entry: Dismiss leaves it with the proposer, Record anyway records it", async () => {
@@ -742,27 +769,6 @@ describe("peer agreements: who answers is fixed when it is sent", () => {
     ]);
     expect(await hostAnswer(test, agreementId)).toEqual({ status: "recorded", reason: null });
   });
-
-  it("does the same for a named bank witness", async () => {
-    const { test, seats } = await createRoom({ seated: ["maya", "jon"] });
-    const agreementId = await propose(test, "maya", { kind: "bank", witnessPlayerId: seats.priya });
-    await joinOn(test, "dev", seats.priya);
-    await expect(confirm(test, "dev", agreementId)).rejects.toThrow(/host answers for it/);
-    await expect(confirm(test, "jon", agreementId)).rejects.toThrow(/asked Priya/);
-    expect(await hostAnswer(test, agreementId)).toMatchObject({ status: "recorded" });
-  });
-
-  it("lets only phones seated before an unnamed bank buy-in witness it", async () => {
-    vi.useFakeTimers();
-    const { test, seats } = await createRoom({ seated: ["maya", "jon"] });
-    const agreementId = await propose(test, "maya", { kind: "bank" });
-    vi.advanceTimersByTime(1000);
-    await joinOn(test, "dev", seats.priya);
-    expect((await guestView(test, "dev")).agreements.needsMe).toEqual([]);
-    await expect(confirm(test, "dev", agreementId)).rejects.toThrow(/took your seat after/);
-    expect((await guestView(test, "jon")).agreements.needsMe.map((agreement) => agreement.id)).toEqual([agreementId]);
-    expect(await confirm(test, "jon", agreementId)).toMatchObject({ status: "recorded" });
-  });
 });
 
 describe("peer agreements: released seats", () => {
@@ -848,7 +854,6 @@ describe("peer agreements: entries aimed at a seat that changed", () => {
   it("cancels them when the seat is released, revoked, or its player renamed", async () => {
     const { test, seats } = await createRoom({ seated: ["maya", "jon", "priya"] });
     const toJon = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon });
-    const seenByJon = await propose(test, "maya", { kind: "bank", witnessPlayerId: seats.jon });
     const toPriya = await propose(test, "maya", { kind: "buy", counterpartyPlayerId: seats.priya });
     const toDev = await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.dev });
     const unrelated = await propose(test, "jon", { kind: "give", counterpartyPlayerId: seats.maya });
@@ -863,7 +868,7 @@ describe("peer agreements: entries aimed at a seat that changed", () => {
     // Dev's seat had no phone; renaming the player still changes who it is.
     await hostAction(test, (await hostView(test)).version, { type: "rename_player", playerId: seats.dev, name: "Devon" });
 
-    for (const agreementId of [toJon, seenByJon, toPriya, toDev]) {
+    for (const agreementId of [toJon, toPriya, toDev]) {
       expect(await agreementRow(test, agreementId)).toMatchObject({
         status: "cancelled",
         closedReason: "counterparty_seat_lost"
@@ -898,7 +903,11 @@ describe("peer agreements: bounded lists and rates", () => {
     for (let index = 0; index < 7; index += 1) {
       await bounce(test, "jon", await propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon }));
     }
-    await expect(propose(test, "maya", { kind: "bank" })).rejects.toThrow(/Clear your bounced/);
+    await expect(
+      propose(test, "maya", { kind: "give", counterpartyPlayerId: seats.jon })
+    ).rejects.toThrow(/Clear your bounced/);
+    // Self-recorded bank buy-ins are not blocked by open/bounced peer proposals.
+    await expect(propose(test, "maya", { kind: "bank" })).resolves.toBeDefined();
   });
 
   it("rate-limits proposals per guest, but not retries", async () => {
@@ -1014,6 +1023,191 @@ describe("peer agreements: host controls", () => {
     expect(recat.activity.events[0]).toMatchObject({
       actionType: "set_transaction_category",
       kind: "correction"
+    });
+  });
+});
+
+describe("mobile cash-out agreements", () => {
+  const configuredChips = [
+    { id: "chip_red", label: "Red", colorHex: "#dc2626", valueCents: 100 },
+    { id: "chip_blue", label: "Blue", colorHex: "#2563eb", valueCents: 500 }
+  ];
+
+  it("records a final cash-out with chip counts immediately and clears any host draft", async () => {
+    const { test, seats } = await createRoom();
+    const initialHost = await hostView(test);
+    const afterKey = await hostAction(test, initialHost.version, {
+      type: "set_chip_denominations",
+      denominations: configuredChips
+    });
+    const [firstChip, secondChip] = configuredChips;
+
+    // Host saves an in-progress draft for Maya first.
+    await hostAction(test, afterKey.resultingVersion, {
+      type: "save_cash_out_draft",
+      draft: {
+        playerId: seats.maya,
+        lines: [
+          {
+            denominationId: firstChip.id,
+            label: firstChip.label,
+            colorHex: firstChip.colorHex,
+            valueCents: firstChip.valueCents,
+            count: 2
+          }
+        ]
+      }
+    });
+
+    const expectedAmountCents = 4 * firstChip.valueCents + 2 * secondChip.valueCents;
+    const breakdown = [
+      {
+        denominationId: firstChip.id,
+        label: firstChip.label,
+        colorHex: firstChip.colorHex,
+        valueCents: firstChip.valueCents,
+        count: 4
+      },
+      {
+        denominationId: secondChip.id,
+        label: secondChip.label,
+        colorHex: secondChip.colorHex,
+        valueCents: secondChip.valueCents,
+        count: 2
+      }
+    ];
+    const agreementId = await propose(test, "maya", {
+      kind: "cash_out",
+      cashOutKind: "final",
+      amountCents: expectedAmountCents,
+      chipCountBreakdown: breakdown
+    });
+
+    const afterHost = await hostView(test);
+    const state = afterHost.state as GameState;
+    expect(state.cashOutDrafts).toEqual([]);
+    const recorded = agreedEntries(state).find((entry) => entry.agreementId === String(agreementId));
+    expect(recorded).toMatchObject({
+      type: "bank_cash_out",
+      cashOutKind: "final",
+      fromPlayerId: seats.maya,
+      amountCents: expectedAmountCents,
+      chipCountBreakdown: breakdown,
+      confirmedVia: "self",
+      proposedByPlayerId: seats.maya
+    });
+    expect(afterHost.activity.events[0]).toMatchObject({
+      actionType: "record_cash_out",
+      kind: "cash_out"
+    });
+
+    const mayaInbox = (await guestView(test, "maya")).agreements;
+    expect(mayaInbox.recentDone[0]).toMatchObject({
+      id: agreementId,
+      kind: "cash_out",
+      cashOutKind: "final",
+      amountCents: expectedAmountCents,
+      chipCountBreakdown: breakdown,
+      confirmedVia: "self",
+      status: "recorded"
+    });
+
+    // Duplicate final cash-out is refused once recorded.
+    await expect(
+      propose(test, "maya", {
+        kind: "cash_out",
+        cashOutKind: "final",
+        amountCents: 0,
+        chipCountBreakdown: []
+      })
+    ).rejects.toThrow(/already recorded/);
+  });
+
+  it("supports $0 busted final cash-outs and partial cash-outs, and validates chip breakdowns", async () => {
+    const { test, seats } = await createRoom();
+    const initialHost = await hostView(test);
+    await hostAction(test, initialHost.version, {
+      type: "set_chip_denominations",
+      denominations: configuredChips
+    });
+    const firstChip = configuredChips[0];
+
+    // Partial cash-out of $0 is refused.
+    await expect(
+      propose(test, "maya", {
+        kind: "cash_out",
+        cashOutKind: "partial",
+        amountCents: 0
+      })
+    ).rejects.toThrow(/Enter an amount between/);
+
+    // Partial cash-out with chips succeeds without blocking a later final cash-out.
+    await propose(test, "maya", {
+      kind: "cash_out",
+      cashOutKind: "partial",
+      amountCents: 3 * firstChip.valueCents,
+      chipCountBreakdown: [
+        {
+          denominationId: firstChip.id,
+          label: firstChip.label,
+          colorHex: firstChip.colorHex,
+          valueCents: firstChip.valueCents,
+          count: 3
+        }
+      ]
+    });
+
+    // Forged chip value is refused.
+    await expect(
+      propose(test, "jon", {
+        kind: "cash_out",
+        cashOutKind: "final",
+        amountCents: 9999,
+        chipCountBreakdown: [
+          {
+            denominationId: firstChip.id,
+            label: firstChip.label,
+            colorHex: firstChip.colorHex,
+            valueCents: 9999,
+            count: 1
+          }
+        ]
+      })
+    ).rejects.toThrow(/chip value key changed/);
+
+    // Mismatched amount vs chip breakdown is refused.
+    await expect(
+      propose(test, "jon", {
+        kind: "cash_out",
+        cashOutKind: "final",
+        amountCents: firstChip.valueCents + 100,
+        chipCountBreakdown: [
+          {
+            denominationId: firstChip.id,
+            label: firstChip.label,
+            colorHex: firstChip.colorHex,
+            valueCents: firstChip.valueCents,
+            count: 1
+          }
+        ]
+      })
+    ).rejects.toThrow(/does not match/);
+
+    // $0 final cash-out (busted) succeeds for Jon.
+    const bustedId = await propose(test, "jon", {
+      kind: "cash_out",
+      cashOutKind: "final",
+      amountCents: 0,
+      chipCountBreakdown: []
+    });
+    const finalState = (await hostView(test)).state as GameState;
+    expect(agreedEntries(finalState).find((entry) => entry.agreementId === String(bustedId))).toMatchObject({
+      type: "bank_cash_out",
+      cashOutKind: "final",
+      fromPlayerId: seats.jon,
+      amountCents: 0,
+      chipCountBreakdown: [],
+      confirmedVia: "self"
     });
   });
 });

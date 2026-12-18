@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { AgreementResult, AgreementStatus, GuestAgreements, RoomAgreement } from "../../session/types";
 import type { AgreementRequest } from "./agreementText";
+import { ChipBreakdown } from "../ChipBreakdown";
 import { useFormatCurrency } from "../CurrencyContext";
 import {
   agreementSentence,
@@ -11,11 +12,9 @@ import {
   bouncedByLine,
   closedNotice,
   confirmedLine,
-  isExpired,
   waitingOnLine,
   waitingOnMeCount
 } from "./agreementText";
-import { useNow } from "./useNow";
 
 export { waitingOnMeCount };
 
@@ -45,7 +44,6 @@ export function InboxTab({
 }: InboxTabProps) {
   const formatCurrency = useFormatCurrency();
   const format = (cents: number) => formatCurrency(cents, { trimWholeCents: true });
-  const now = useNow(agreements.needsMe.length > 0 || agreements.mine.length > 0);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const [resultNotice, setResultNotice] = useState<string | null>(null);
   // The status region is on the page empty first and filled after, so screen
@@ -64,7 +62,7 @@ export function InboxTab({
     if (shownNotice) statusRef.current?.focus();
   }, [shownNotice]);
   const { needsMe, mine, bounced, recentDone } = agreements;
-  const waitingCount = waitingOnMeCount(agreements, now);
+  const waitingCount = waitingOnMeCount(agreements);
 
   async function run(
     agreementId: Id<"roomAgreements">,
@@ -106,14 +104,13 @@ export function InboxTab({
             <p className="muted guest-inbox-empty">Nothing waiting on you.</p>
           ) : (
             needsMe.map((agreement) => {
-              const expired = isExpired(agreement, now);
               const bank = agreement.kind === "bank";
               const settleLine = agreementSettleLine(agreement, seatPlayerId);
               const askedMe = bank && agreement.witnessPlayerId === seatPlayerId;
               return (
                 <article
                   key={agreement.id}
-                  className={`guest-inbox-card ${expired ? "is-expired" : ""}`}
+                  className="guest-inbox-card"
                   aria-label={agreementSentence(agreement, seatPlayerId, format)}
                 >
                   <div className="guest-inbox-card-main">
@@ -132,34 +129,28 @@ export function InboxTab({
                       <h3>{agreementSentence(agreement, seatPlayerId, format)}</h3>
                       {agreement.note ? <p className="guest-inbox-note">“{agreement.note}”</p> : null}
                       <p className="muted">
-                        {expired
-                          ? "Expired · nobody answered in time"
-                          : `${settleLine ?? (askedMe ? "Did you see the money go in?" : "Did you see the money go in? Any player can confirm.")} · ${agreementTime(agreement.createdAt)}`}
+                        {`${settleLine ?? (askedMe ? "Did you see the money go in?" : "Did you see the money go in? Any player can confirm.")} · ${agreementTime(agreement.createdAt)}`}
                       </p>
                     </div>
                   </div>
-                  {expired ? (
-                    <span className="guest-inbox-expired">Expired</span>
-                  ) : (
-                    <div className="guest-inbox-actions">
-                      <button
-                        className={`text-button ${bank ? "" : "guest-not-right"}`}
-                        type="button"
-                        disabled={busy.has(agreement.id)}
-                        onClick={() => void run(agreement.id, "bounced", "answer", () => onAnswer(agreement.id, "not_right"))}
-                      >
-                        {bank ? "I didn't see it" : "Not right"}
-                      </button>
-                      <button
-                        className="primary-button"
-                        type="button"
-                        disabled={busy.has(agreement.id)}
-                        onClick={() => void run(agreement.id, "recorded", "answer", () => onAnswer(agreement.id, "confirm"))}
-                      >
-                        {bank ? "I saw it" : "Confirm"}
-                      </button>
-                    </div>
-                  )}
+                  <div className="guest-inbox-actions">
+                    <button
+                      className={`text-button ${bank ? "" : "guest-not-right"}`}
+                      type="button"
+                      disabled={busy.has(agreement.id)}
+                      onClick={() => void run(agreement.id, "bounced", "answer", () => onAnswer(agreement.id, "not_right"))}
+                    >
+                      {bank ? "I didn't see it" : "Not right"}
+                    </button>
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={busy.has(agreement.id)}
+                      onClick={() => void run(agreement.id, "recorded", "answer", () => onAnswer(agreement.id, "confirm"))}
+                    >
+                      {bank ? "I saw it" : "Confirm"}
+                    </button>
+                  </div>
                 </article>
               );
             })
@@ -169,36 +160,29 @@ export function InboxTab({
         {mine.length > 0 ? (
           <section className="guest-inbox-section" aria-labelledby="inbox-waiting">
             <h2 id="inbox-waiting" className="guest-inbox-subheading">Waiting on others</h2>
-            {mine.map((agreement) => {
-              const expired = isExpired(agreement, now);
-              return (
-                <div key={agreement.id} className={`guest-inbox-row ${expired ? "is-expired" : ""}`}>
-                  <div>
-                    <strong>
-                      {agreementSentence(agreement, seatPlayerId, format)}
-                      {agreement.category === "food" ? (
-                        <> <span className="category-pill category-food">Food</span></>
-                      ) : null}
-                    </strong>
-                    <span className="muted">
-                      {expired ? "Expired · nobody answered in time" : `${waitingOnLine(agreement)} · ${agreementTime(agreement.createdAt)}`}
-                    </span>
-                  </div>
-                  {expired ? (
-                    <span className="guest-inbox-expired">Expired</span>
-                  ) : (
-                    <button
-                      className="text-button"
-                      type="button"
-                      disabled={busy.has(agreement.id)}
-                      onClick={() => void run(agreement.id, "cancelled", "cancel", () => onCancel(agreement.id))}
-                    >
-                      Cancel
-                    </button>
-                  )}
+            {mine.map((agreement) => (
+              <div key={agreement.id} className="guest-inbox-row">
+                <div>
+                  <strong>
+                    {agreementSentence(agreement, seatPlayerId, format)}
+                    {agreement.category === "food" ? (
+                      <> <span className="category-pill category-food">Food</span></>
+                    ) : null}
+                  </strong>
+                  <span className="muted">
+                    {`${waitingOnLine(agreement)} · ${agreementTime(agreement.createdAt)}`}
+                  </span>
                 </div>
-              );
-            })}
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={busy.has(agreement.id)}
+                  onClick={() => void run(agreement.id, "cancelled", "cancel", () => onCancel(agreement.id))}
+                >
+                  Cancel
+                </button>
+              </div>
+            ))}
           </section>
         ) : null}
 
@@ -249,6 +233,9 @@ export function InboxTab({
                     <span className="muted">
                       {confirmedLine(agreement, seatPlayerId)} · {agreementTime(agreement.decidedAt ?? agreement.createdAt)}
                     </span>
+                    {agreement.chipCountBreakdown && agreement.chipCountBreakdown.length > 0 ? (
+                      <ChipBreakdown lines={agreement.chipCountBreakdown} disclosure showTotal={false} />
+                    ) : null}
                   </span>
                 </li>
               ))}

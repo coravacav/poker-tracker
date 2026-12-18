@@ -82,13 +82,37 @@ function describeTransaction(transaction: Transaction, state: GameState): string
   return `Chip pool ${transaction.bankDirection === "outgoing" ? "decreased" : "increased"} by ${amount}`;
 }
 
+function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== typeof right || left === null || right === null || typeof left !== "object") {
+    return false;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => deepEqual(item, right[index]))
+    );
+  }
+  const leftObj = left as Record<string, unknown>;
+  const rightObj = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftObj).filter((key) => leftObj[key] !== undefined);
+  const rightKeys = Object.keys(rightObj).filter((key) => rightObj[key] !== undefined);
+  if (leftKeys.length !== rightKeys.length) return false;
+  const rightKeySet = new Set(rightKeys);
+  return leftKeys.every(
+    (key) => rightKeySet.has(key) && deepEqual(leftObj[key], rightObj[key])
+  );
+}
+
 function changedTransactions(before: GameState, after: GameState): Transaction[] {
   const beforeById = new Map(before.transactions.map((transaction) => [transaction.id, transaction]));
   const afterById = new Map(after.transactions.map((transaction) => [transaction.id, transaction]));
   const ids = new Set([...beforeById.keys(), ...afterById.keys()]);
 
   return [...ids]
-    .filter((id) => JSON.stringify(beforeById.get(id)) !== JSON.stringify(afterById.get(id)))
+    .filter((id) => !deepEqual(beforeById.get(id), afterById.get(id)))
     .map((id) => afterById.get(id) ?? beforeById.get(id))
     .filter((transaction): transaction is Transaction => transaction !== undefined);
 }

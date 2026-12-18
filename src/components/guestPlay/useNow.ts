@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 /**
- * The current time, refreshed every `intervalMs` while `active`, so open
- * entries grey out once they expire (the views don't filter by the clock).
+ * The current time, refreshed every `intervalMs` while `active`, so expiring
+ * one-time pairing links hide once their window passes.
  */
 export function useNow(active: boolean, intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());

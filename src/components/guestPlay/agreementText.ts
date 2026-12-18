@@ -12,14 +12,9 @@ function who(playerId: string | null, name: string | null, viewerId: string | nu
   return name ?? "another player";
 }
 
-/** An open entry nobody answered in time; the server marks it expired shortly after. */
-export function isExpired(agreement: RoomAgreement, nowMs: number): boolean {
-  return agreement.status === "open" && nowMs >= agreement.expiresAt;
-}
-
-/** Open entries waiting on this guest that haven't expired. */
-export function waitingOnMeCount(agreements: GuestAgreements | undefined, nowMs: number): number {
-  return agreements?.needsMe.filter((agreement) => !isExpired(agreement, nowMs)).length ?? 0;
+/** Open entries waiting on this guest. */
+export function waitingOnMeCount(agreements: GuestAgreements | undefined): number {
+  return agreements?.needsMe.length ?? 0;
 }
 
 function possessive(name: string): string {
@@ -37,6 +32,11 @@ export function agreementSentence(agreement: RoomAgreement, viewerId: string | n
   const amount = format(agreement.amountCents);
   if (agreement.kind === "bank") {
     return capitalize(`${proposer} bought ${amount} in chips from the bank`);
+  }
+  if (agreement.kind === "cash_out") {
+    return agreement.cashOutKind === "partial"
+      ? capitalize(`${proposer} partially cashed out ${amount}`)
+      : capitalize(`${proposer} cashed out ${amount}`);
   }
   if (agreement.category === "food") {
     return agreement.kind === "give"
@@ -66,7 +66,7 @@ export function settleUpLine(
 
 /** The settle-up line for an agreed entry, or null for a bank buy-in (paid to the bank). */
 export function agreementSettleLine(agreement: RoomAgreement, viewerId: string | null): string | null {
-  if (agreement.kind === "bank") return null;
+  if (agreement.kind === "bank" || agreement.kind === "cash_out") return null;
   const proposer = { id: agreement.proposerPlayerId, name: agreement.proposerName };
   const other = { id: agreement.counterpartyPlayerId, name: agreement.counterpartyName };
   const category = agreement.category === "food" ? "food" : "poker";
@@ -96,10 +96,15 @@ export function waitingOnLine(agreement: RoomAgreement): string {
   return `waiting on ${agreement.counterpartyName ?? "the other player"}`;
 }
 
-/** How a recorded entry was agreed: "confirmed by Jon", "you saw it", "voided by the host". */
+/** How a recorded entry was agreed: "confirmed by Jon", "recorded by you", "voided by the host". */
 export function confirmedLine(agreement: RoomAgreement, viewerId: string | null): string {
   if (agreement.voided) return "voided by the host";
-  const bank = agreement.kind === "bank";
+  const bank = agreement.kind === "bank" || agreement.kind === "cash_out";
+  if (agreement.confirmedVia === "self") {
+    return agreement.proposerPlayerId === viewerId
+      ? "recorded by you"
+      : `recorded by ${agreement.proposerName}`;
+  }
   if (agreement.confirmedVia === "host" && agreement.confirmedByPlayerId === null) {
     return bank ? "seen by the host" : "confirmed by the host";
   }
@@ -119,7 +124,7 @@ export type AgreementRequest = "answer" | "resolve" | "cancel" | "dismiss";
 
 /**
  * A short note when an answer, cancel, or dismiss found the entry already
- * closed (another phone answered first, it expired, the host ended the game),
+ * closed (another phone answered first, the host ended the game, etc.),
  * or null when it did what was asked.
  */
 export function closedNotice(

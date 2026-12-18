@@ -19,7 +19,6 @@ import { LazyHandsCheatSheetDrawer } from "./gameApp/lazyHandsCheatSheet";
 import { waitingOnMeCount } from "./guestPlay/agreementText";
 import { createChipsRequestIds } from "./guestPlay/chipsRequestIds";
 import type { ChipsDraft, PeerGuestControls } from "./guestPlay/types";
-import { useNow } from "./guestPlay/useNow";
 import { useLedgerOverview } from "./gameApp/useLedgerOverview";
 
 // Every mode, guest tab, and drawer loads as a separate chunk, so Home paints
@@ -193,8 +192,7 @@ export function GameApp({
     : undefined;
   const peer = peerSeatPlayer && peerGuest ? { ...peerGuest, me: peerSeatPlayer } : null;
   const settleAvailable = settlementReady || (peer?.ended ?? false);
-  const badgeNow = useNow((peer?.agreements.needsMe.length ?? 0) > 0);
-  const inboxCount = peer ? waitingOnMeCount(peer.agreements, badgeNow) : 0;
+  const inboxCount = peer ? waitingOnMeCount(peer.agreements) : 0;
   // Tabs that don't exist for this guest fall back to their Table / Play.
   const activeMode: AppMode = peer
     ? mode === "setup" || mode === "cash_out" || (mode === "settle" && !settleAvailable) ? "play" : mode
@@ -313,14 +311,27 @@ export function GameApp({
     const nameOf = (playerId: string | undefined) =>
       state.players.find((player) => player.id === playerId)?.name ?? "them";
     setChipsDraft(null);
+    if (proposal.kind === "bank") {
+      changeMode("play");
+      setPeerNotice(
+        `Bought in for ${formatCurrency(proposal.amountCents, state.settings.currencyCode, { trimWholeCents: true })}.`
+      );
+      return true;
+    }
+    if (proposal.kind === "cash_out") {
+      changeMode("play");
+      const formatted = formatCurrency(proposal.amountCents, state.settings.currencyCode, {
+        trimWholeCents: true
+      });
+      setPeerNotice(
+        proposal.cashOutKind === "partial"
+          ? `Partially cashed out ${formatted}.`
+          : `Cashed out ${formatted}.`
+      );
+      return true;
+    }
     changeMode("inbox");
-    setPeerNotice(
-      proposal.kind === "bank"
-        ? proposal.witnessPlayerId
-          ? `Sent. Waiting on ${nameOf(proposal.witnessPlayerId)} to say they saw it.`
-          : "Sent. Waiting for someone to say they saw it."
-        : `Sent. Waiting on ${nameOf(proposal.counterpartyPlayerId)} to confirm.`
-    );
+    setPeerNotice(`Sent. Waiting on ${nameOf(proposal.counterpartyPlayerId)} to confirm.`);
     return true;
   }
 
@@ -394,6 +405,8 @@ export function GameApp({
               summaryByPlayerId={midGameSummaryByPlayerId}
               seats={peer.seats}
               defaultBuyInCents={state.settings.defaultBuyInCents}
+              chipDenominations={state.settings.chipDenominations}
+              cashedOut={cashOutOverview.completedPlayerIds.has(peer.me.id)}
               ended={peer.ended}
               notice={notice ?? sessionNotice ?? sessionStatus}
               initialDraft={chipsDraft?.draft ?? null}
@@ -425,8 +438,7 @@ export function GameApp({
                     resendOf: agreement.id,
                     ...(agreement.category === "food" ? { category: "food" as const } : {}),
                     ...(agreement.note ? { note: agreement.note } : {}),
-                    ...(agreement.counterpartyPlayerId ? { counterpartyPlayerId: agreement.counterpartyPlayerId } : {}),
-                    ...(agreement.witnessPlayerId ? { witnessPlayerId: agreement.witnessPlayerId } : {})
+                    ...(agreement.counterpartyPlayerId ? { counterpartyPlayerId: agreement.counterpartyPlayerId } : {})
                   },
                   true
                 )
@@ -499,6 +511,7 @@ export function GameApp({
               state={state}
               me={peer.me}
               notice={notice ?? sessionNotice ?? sessionStatus}
+              statusNotice={peerNotice}
               activePlayers={activePlayers}
               bankSummary={bankSummary}
               cashedOutPlayerIds={cashOutOverview.completedPlayerIds}
@@ -511,7 +524,12 @@ export function GameApp({
               onOpenChips={(kind) => {
                 // Keep what was being entered; only switch to the kind asked for.
                 const current = chipsDraft?.draft;
-                const nextKind = kind === "bank" ? "bank" : current && current.kind !== "bank" ? current.kind : "give";
+                const nextKind =
+                  kind === "bank" || kind === "cash_out"
+                    ? kind
+                    : current && current.kind !== "bank" && current.kind !== "cash_out"
+                      ? current.kind
+                      : "give";
                 openChips({ ...current, kind: nextKind });
               }}
               onOpenInbox={() => changeMode("inbox")}

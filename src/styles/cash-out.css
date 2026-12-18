@@ -274,6 +274,12 @@
   font-size: 0.72rem !important;
 }
 
+@media (min-width: 561px) {
+  .guest-final-chip-count .chip-count-name small {
+    display: none;
+  }
+}
+
 .chip-count-line input {
   min-width: 0;
   text-align: right;

@@ -1,4 +1,10 @@
-import type { GameState, Transaction, TransactionCategory } from "../domain/pokerTypes";
+import type {
+  CashOutKind,
+  ChipCountLine,
+  GameState,
+  Transaction,
+  TransactionCategory
+} from "../domain/pokerTypes";
 import type { GameAction } from "../state/gameReducer";
 import type { Id } from "../../convex/_generated/dataModel";
 
@@ -118,7 +124,7 @@ export type HostRoomProjection = RoomProjection & {
   pushSubscribed?: boolean;
 };
 
-export type AgreementKind = "give" | "buy" | "bank";
+export type AgreementKind = "give" | "buy" | "bank" | "cash_out";
 export type AgreementStatus = "open" | "bounced" | "cancelled" | "expired" | "dismissed" | "recorded";
 export type AgreementClosedReason =
   | "proposer"
@@ -131,15 +137,21 @@ export type AgreementClosedReason =
   | "invalid";
 
 /**
- * An entry one seated player proposed and another confirms. give: the
- * proposer gave the other player chips; buy: the proposer bought chips from
- * them; bank: the proposer bought in from the bank, seen by another player.
+ * An entry one seated player submitted in a "Players confirm each other" room.
+ * give: the proposer gave the other player chips; buy: the proposer bought
+ * chips from them; bank: the proposer bought in from the bank (recorded
+ * immediately with no witness needed); cash_out: the proposer cashed out to
+ * the bank (recorded immediately with optional chip counts).
  */
 export type RoomAgreement = {
   id: Id<"roomAgreements">;
   kind: AgreementKind;
   /** Optional transfer category; "food" for food/non-poker expenses, absent/poker otherwise. */
   category?: TransactionCategory;
+  /** cash_out only: final end-of-night chip count or mid-game partial payout. */
+  cashOutKind?: CashOutKind;
+  /** cash_out only: optional per-denomination chip breakdown matching amountCents. */
+  chipCountBreakdown?: ChipCountLine[];
   amountCents: number;
   note: string | null;
   proposerPlayerId: string;
@@ -157,12 +169,10 @@ export type RoomAgreement = {
   /** Turned back by the host rather than a player. */
   bouncedByHost: boolean;
   createdAt: number;
-  /** Open entries stop being answerable at this time. */
-  expiresAt: number;
   decidedAt: number | null;
   confirmedByPlayerId: string | null;
   confirmedByName: string | null;
-  confirmedVia: "peer" | "host" | null;
+  confirmedVia: "peer" | "host" | "self" | null;
   transactionId: string | null;
   /** The recorded entry was voided by the host since. */
   voided: boolean;
@@ -191,6 +201,10 @@ export type AgreementProposal = {
   kind: AgreementKind;
   /** Optional transfer category for give/buy ("food" or "poker"). */
   category?: TransactionCategory;
+  /** cash_out only: final (default) or partial cash-out. */
+  cashOutKind?: CashOutKind;
+  /** cash_out only: optional per-denomination chip count breakdown matching amountCents. */
+  chipCountBreakdown?: ChipCountLine[];
   amountCents: number;
   /** give/buy: the other player's seat. */
   counterpartyPlayerId?: string;

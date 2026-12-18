@@ -13,7 +13,11 @@ export const AGREEMENT_METADATA_KEYS = [
 ] as const;
 
 const MAX_AGREEMENT_ID_LENGTH = 160;
-const AGREEMENT_TRANSACTION_TYPES = new Set<TransactionType>(["player_gave", "bank_buy_in"]);
+const AGREEMENT_TRANSACTION_TYPES = new Set<TransactionType>([
+  "player_gave",
+  "bank_buy_in",
+  "bank_cash_out"
+]);
 
 export function hasAgreementMetadata(transaction: Transaction): boolean {
   return AGREEMENT_METADATA_KEYS.some((key) => transaction[key] !== undefined);
@@ -38,7 +42,7 @@ export function agreementMetadataError(
 ): string | null {
   if (!hasAgreementMetadata(transaction)) return null;
   if (!AGREEMENT_TRANSACTION_TYPES.has(transaction.type)) {
-    return "Agreement details are only valid for player gifts and buy-ins.";
+    return "Agreement details are only valid for player gifts, buy-ins, and cash-outs.";
   }
   const { proposedByPlayerId, confirmedByPlayerId, agreementId, confirmedVia } = transaction;
   if (
@@ -63,8 +67,23 @@ export function agreementMetadataError(
   ) {
     return "The agreement reference is invalid.";
   }
-  if (confirmedVia !== undefined && confirmedVia !== "peer" && confirmedVia !== "host") {
+  if (
+    confirmedVia !== undefined &&
+    confirmedVia !== "peer" &&
+    confirmedVia !== "host" &&
+    confirmedVia !== "self"
+  ) {
     return "Choose how the entry was confirmed.";
+  }
+  if (
+    confirmedVia === "self" &&
+    transaction.type !== "bank_buy_in" &&
+    transaction.type !== "bank_cash_out"
+  ) {
+    return "Only bank buy-ins and cash-outs can be self-recorded.";
+  }
+  if (confirmedVia === "self" && confirmedByPlayerId !== undefined) {
+    return "A self-recorded entry has no other confirmer.";
   }
   return null;
 }

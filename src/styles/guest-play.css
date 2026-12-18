@@ -120,6 +120,10 @@
   gap: 8px;
 }
 
+.guest-you-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .guest-you-actions .text-button {
   min-width: 0;
   border-color: var(--line-strong);
@@ -174,12 +178,156 @@
 
 .shape-segments.guest-kind-segments {
   width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .guest-kind-segments button {
   min-height: 44px;
-  font-size: 0.86rem;
+  padding: 6px 4px;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .shape-segments.guest-kind-segments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guest-kind-segments button:nth-child(1),
+  .guest-kind-segments button:nth-child(2) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .guest-kind-segments button:nth-child(2) {
+    border-right: 0;
+  }
+}
+
+.guest-cash-out-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.shape-segments.guest-sub-segments {
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guest-sub-segments button {
+  min-height: 38px;
+  font-size: 0.82rem;
+}
+
+.guest-chip-counter {
+  display: grid;
+  gap: 4px;
+}
+
+.guest-chip-count-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(56px, auto);
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-block: 8px;
+}
+
+.guest-chip-count-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.guest-chip-meta {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.guest-chip-label {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guest-chip-value {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.guest-chip-stepper {
+  display: inline-grid;
+  grid-template-columns: 36px 52px 36px;
+  gap: 4px;
+  align-items: center;
+}
+
+.guest-chip-stepper .icon-button {
+  width: 36px;
+  min-width: 36px;
+  min-height: 38px;
+  padding: 0;
+}
+
+.guest-chip-stepper input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 4px;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.guest-chip-subtotal {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.guest-cash-out-total {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+}
+
+.guest-cash-out-total span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.guest-cash-out-total strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.guest-busted-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (max-width: 360px) {
+  .guest-chip-count-row {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(48px, auto);
+    gap: 6px;
+  }
+
+  .guest-chip-stepper {
+    grid-template-columns: 32px 44px 32px;
+    gap: 3px;
+  }
+
+  .guest-chip-stepper .icon-button {
+    width: 32px;
+    min-width: 32px;
+  }
 }
 
 .guest-chips-section {
@@ -337,10 +485,12 @@
   gap: 6px;
 }
 
-.guest-chips-send .primary-button {
+.guest-chips-send .primary-button,
+.guest-chips-send .text-button {
   width: 100%;
   min-height: 50px;
   font-size: 1rem;
+  font-weight: 700;
 }
 
 .guest-chips-send .muted {
@@ -503,24 +653,6 @@
   flex: none;
   min-height: 44px;
   font-weight: 700;
-}
-
-.guest-inbox-card.is-expired,
-.guest-inbox-row.is-expired {
-  box-shadow: none;
-  color: var(--muted);
-  background: var(--surface-alt);
-}
-
-.guest-inbox-expired {
-  justify-self: start;
-  flex: none;
-  border-radius: 999px;
-  padding: 2px 10px;
-  color: var(--muted);
-  background: var(--bg);
-  font-size: 0.75rem;
-  font-weight: 800;
 }
 
 .guest-done-list {

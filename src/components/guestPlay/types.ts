@@ -1,5 +1,5 @@
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { TransactionCategory } from "../../domain/pokerTypes";
+import type { CashOutKind, TransactionCategory } from "../../domain/pokerTypes";
 import type {
   AgreementKind,
   AgreementProposal,
@@ -25,15 +25,22 @@ export type PeerGuestControls = {
   onDismiss: (agreementId: Id<"roomAgreements">) => Promise<AgreementResult | null>;
 };
 
+export type CashOutEntryMode = "chips" | "amount";
+
 /** A Chips entry in progress: kept across tab switches, or started from Edit & resend. */
 export type ChipsDraft = {
   kind: AgreementKind;
   category?: TransactionCategory;
   counterpartyPlayerId?: string;
-  witnessPlayerId?: string;
   amountCents?: number;
   /** The amount as typed, kept while the tab is switched away. */
   amountInput?: string;
+  /** cash_out: final or partial payout. */
+  cashOutKind?: CashOutKind;
+  /** cash_out: count by chip denominations or type a dollar total. */
+  cashOutEntryMode?: CashOutEntryMode;
+  /** cash_out: raw per-denomination counts keyed by denomination id. */
+  chipCounts?: Record<string, string>;
   /** Optional note (shown when Food is checked). */
   note?: string;
   /** The bounced entry this replaces, cleared once the new one is sent. */

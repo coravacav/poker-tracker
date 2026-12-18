@@ -201,9 +201,12 @@ export function TransactionTable({
     return players.find((player) => player.id === playerId)?.name ?? "Unknown player";
   }
 
-  /** Who agreed to an entry players confirmed between themselves: "Confirmed by Jon", "Seen by the host". */
+  /** Who recorded or agreed to a shared-room entry: "Confirmed by Jon", "Recorded by Maya", "Seen by the host". */
   function confirmedLabel(transaction: Transaction): string | null {
     if (transaction.agreementId === undefined) return null;
+    if (transaction.confirmedVia === "self") {
+      return transaction.proposedByPlayerId ? `Recorded by ${playerName(transaction.proposedByPlayerId)}` : null;
+    }
     const verb = transaction.type === "bank_buy_in" ? "Seen by" : "Confirmed by";
     if (transaction.confirmedByPlayerId) return `${verb} ${playerName(transaction.confirmedByPlayerId)}`;
     return transaction.confirmedVia === "host" ? `${verb} the host` : null;

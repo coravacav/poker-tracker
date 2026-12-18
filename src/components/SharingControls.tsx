@@ -432,11 +432,8 @@ export function HostSharingControls({
   const waitingRequests = room?.status === "active" ? (room.guestRequests?.length ?? 0) : 0;
   // So are entries players agreed on that need the host (answers for phoneless seats, disputes)
   // or are waiting on another player's confirmation.
-  const needsNow = useNow(
-    (room?.needsHost?.answer.length ?? 0) > 0 || (room?.needsHost?.waiting?.length ?? 0) > 0
-  );
-  const needsYou = room?.status === "active" ? hostNeedsCount(room.needsHost, needsNow) : 0;
-  const waitingPeers = room?.status === "active" ? hostWaitingCount(room.needsHost, needsNow) : 0;
+  const needsYou = room?.status === "active" ? hostNeedsCount(room.needsHost) : 0;
+  const waitingPeers = room?.status === "active" ? hostWaitingCount(room.needsHost) : 0;
   const waitingLabel = [
     waitingRequests > 0 ? `${waitingRequests} guest ${waitingRequests === 1 ? "request" : "requests"} waiting` : null,
     needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "entry needs" : "entries need"} you` : null,
@@ -646,7 +643,7 @@ export function HostSharingControls({
                               <strong>Players confirm each other</strong>
                               <small id="peer-confirm-help">
                                 {room.peerConfirm
-                                  ? "Give, buy, and bank buy-ins are recorded when another player agrees. You don’t need to approve."
+                                  ? "Buy-ins and cash-outs are recorded right away; give and buy entries are recorded when the other player agrees. You don’t need to approve."
                                   : "Players send their chips to you as requests to approve."}
                               </small>
                             </span>

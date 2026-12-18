@@ -90,8 +90,8 @@ export type TransactionType =
 export type BankDirection = "incoming" | "outgoing";
 export type TransactionCategory = "poker" | "food";
 export type CashOutKind = "partial" | "final";
-/** How an agreed entry was confirmed: by the other player, or by the host for them. */
-export type TransactionConfirmation = "peer" | "host";
+/** How an agreed entry was recorded: confirmed by the other player, by the host, or self-recorded (bank buy-in). */
+export type TransactionConfirmation = "peer" | "host" | "self";
 
 export type Transaction = {
   id: TransactionId;

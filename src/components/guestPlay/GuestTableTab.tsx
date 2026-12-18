@@ -1,4 +1,4 @@
-import { ArrowUpRight, Bell, BellRing, ChevronRight, Clock, Landmark } from "lucide-react";
+import { ArrowUpRight, BadgeDollarSign, Bell, BellRing, ChevronRight, Clock, Landmark } from "lucide-react";
 import { useMemo } from "react";
 import { playerChipMoves } from "../../domain/ledger";
 import type { GameState, Player } from "../../domain/pokerTypes";
@@ -16,6 +16,7 @@ type GuestTableTabProps = {
   state: GameState;
   me: Player;
   notice: string | null;
+  statusNotice?: string | null;
   activePlayers: LedgerOverview["activePlayers"];
   bankSummary: LedgerOverview["bankSummary"];
   cashedOutPlayerIds: LedgerOverview["cashOutOverview"]["completedPlayerIds"];
@@ -25,7 +26,7 @@ type GuestTableTabProps = {
   waitingOnMe: number;
   events: SharedAuditEvent[];
   live: boolean;
-  onOpenChips: (kind: "give" | "bank") => void;
+  onOpenChips: (kind: "give" | "bank" | "cash_out") => void;
   onOpenInbox: () => void;
   onOpenSettle: () => void;
   onOpenAudit: () => void;
@@ -103,6 +104,9 @@ function YouCard({
         <button className="text-button" type="button" onClick={() => onOpenChips("give")}>
           <ArrowUpRight size={16} aria-hidden="true" /> Give / buy chips
         </button>
+        <button className="text-button" type="button" onClick={() => onOpenChips("cash_out")}>
+          <BadgeDollarSign size={16} aria-hidden="true" /> Cash out
+        </button>
         {alerts?.canEnable ? (
           <button
             className={`text-button guest-alerts-toggle ${alerts.enabled ? "is-active" : ""}`}
@@ -125,6 +129,7 @@ export function GuestTableTab({
   state,
   me,
   notice,
+  statusNotice = null,
   activePlayers,
   bankSummary,
   cashedOutPlayerIds,
@@ -144,6 +149,7 @@ export function GuestTableTab({
     <div className="play-mode guest-table-tab">
       <section className="play-table-area" aria-label="Poker table">
         <div className="guest-table-top">
+          {statusNotice ? <div className="notice notice-ok" role="status">{statusNotice}</div> : null}
           {notice ? <div className="notice notice-warning">{notice}</div> : null}
           <YouCard
             state={state}
