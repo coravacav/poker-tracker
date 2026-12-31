@@ -23,7 +23,8 @@ import { HostSeatList } from "./HostSeatList";
 import { HostAgreementNeeds, outstandingCounts } from "./HostAgreementNeeds";
 import { useNow } from "./guestPlay/useNow";
 import type { GameState } from "../domain/pokerTypes";
-import { createInviteUrl, createWatchUrl, watchLinkIdForSecret } from "../session/capabilities";
+import { APP_BUILD } from "../pwa/appUpdate";
+import { createInviteUrl, createWatchUrl, isThisDeviceOnly, watchLinkIdForSecret } from "../session/capabilities";
 import type { AgreementResult, HostDevice, HostRecovery, HostRoomProjection } from "../session/types";
 import type { Id } from "../../convex/_generated/dataModel";
 
@@ -433,6 +434,7 @@ export function HostSharingControls({
   const needsYou = totals.answer + totals.bounced;
   const waitingPeers = totals.waiting;
   const total = waitingRequests + needsYou + waitingPeers + totals.returned;
+  const unresolved = total > 0 || confirmation?.rejected === true;
   const endDisabled = !sharingLive || pending || recoveryRequired;
   async function stopSharing(token?: string) {
     const result = await onEnd(token);
@@ -553,11 +555,11 @@ export function HostSharingControls({
                             {totals.returned ? <li>Returned to players ({totals.returned})</li> : null}
                           </ul>
                         </>
-                      ) : <p>No outstanding entries are visible right now.</p>}
+                      ) : <p>This ends the room for every phone and can’t be undone. The final game stays saved on this device.</p>}
                       <div className="share-dialog-actions">
-                        <button className="primary-button" type="button" disabled={pending} onClick={() => setConfirmation(null)}>Review</button>
+                        <button className="primary-button" type="button" disabled={pending} onClick={() => setConfirmation(null)}>{unresolved ? "Review" : "Keep sharing"}</button>
                         <button className="danger-button" type="button" disabled={endDisabled || confirmation.rejected || confirmation.token !== totals.token}
-                          onClick={() => void stopSharing(confirmation.token ?? undefined)}>End anyway</button>
+                          onClick={() => void stopSharing(confirmation.token ?? undefined)}>{unresolved ? "End anyway" : "End sharing"}</button>
                       </div>
                     </section>
                   ) : (
@@ -568,6 +570,12 @@ export function HostSharingControls({
                           <button className="primary-button" type="button" onClick={onClaimHost}>
                             Take control here
                           </button>
+                        </div>
+                      ) : null}
+                      {isThisDeviceOnly() ? (
+                        <div className="notice notice-warning">
+                          Phones can’t open these links: this page is running at “{window.location.hostname}”, which
+                          only works on this computer. Open the hosted app here instead, then share.
                         </div>
                       ) : null}
                       {!connected ? <div className="notice notice-warning">Host edits are paused until the room reconnects.</div> : null}
@@ -787,12 +795,13 @@ export function HostSharingControls({
                             className="danger-button"
                             type="button"
                             disabled={endDisabled}
-                            onClick={() => total ? setConfirmation({ token: totals.token }) : void stopSharing()}
+                            onClick={() => setConfirmation({ token: totals.token })}
                           >
                             <StopCircle size={16} /> {pending ? "Finishing…" : "Stop sharing"}
                           </button>
                         )}
                       </div>
+                      <p className="muted">Build {APP_BUILD}</p>
                     </>
                   )}
                 </div>
@@ -928,6 +937,7 @@ export function RoomQrShareButton({
                       </button>
                     </div>
                   ) : null}
+                  <p className="muted">Build {APP_BUILD}</p>
                 </div>
               </section>
             </div>,

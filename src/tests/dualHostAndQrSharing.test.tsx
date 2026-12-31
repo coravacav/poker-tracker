@@ -227,6 +227,32 @@ describe("dual-client hosting and mobile QR sharing", () => {
     expect(await screen.findByText(/Disconnected this host device/)).toBeInTheDocument();
   });
 
+  it("keeps hosting when a paired phone scans its used pairing link again", async () => {
+    const local = createDefaultGameState();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+    saveHostRecovery({
+      schemaVersion: 1,
+      publicId: "room_public_123456",
+      localGameId: local.localGameId,
+      hostSecret: "device_abcdefghijklmnopqrstuvwxyz0123456789",
+      roomName: "Poker Night",
+      lastKnownVersion: 0,
+      hostDeviceId: "device_1" as Id<"roomHostDevices">
+    });
+    const subscribeHost = vi.fn((..._args: Parameters<RoomTransport["subscribeHost"]>) => () => undefined);
+    window.history.replaceState(null, "", "/#/host/room_public_123456/link_abcdefghijklmnopqrstuvwxyz0123456789");
+    render(<App roomTransport={baseTransport({
+      subscribeHost,
+      joinHostDevice: vi.fn(async () => {
+        throw new ConvexError({ code: "INVALID_CAPABILITY", message: "This host link was already used or replaced." });
+      })
+    })} />);
+    await waitFor(() => expect(subscribeHost).toHaveBeenCalled());
+    expect(subscribeHost.mock.calls[0]![0]).toMatchObject({ hostSecret: "device_abcdefghijklmnopqrstuvwxyz0123456789" });
+    expect(screen.queryByText("Host link unavailable")).not.toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+  });
+
   it("exits cleanly when a paired host device is revoked by the primary host", async () => {
     const local = createDefaultGameState();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(local));

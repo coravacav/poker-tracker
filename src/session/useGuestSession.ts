@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { Transaction } from "../domain/pokerTypes";
 import { createCapability, guestRoomHash } from "./capabilities";
-import { roomErrorMessage, SHARING_UNAVAILABLE_MESSAGE } from "./convexRoomTransport";
-import { clearGuestSession, saveGuestSession, saveRoomHistoryCredential } from "./sessionPersistence";
-import { normalizeRoomState, type LocalEntryDestination, type SessionState } from "./sessionState";
+import { roomErrorCode, roomErrorMessage, SHARING_UNAVAILABLE_MESSAGE } from "./convexRoomTransport";
+import { clearGuestSession, forgetGuestCredential, saveGuestSession, saveRoomHistoryCredential } from "./sessionPersistence";
+import {
+  joiningSession,
+  normalizeRoomState,
+  storedGuestSession,
+  type LocalEntryDestination,
+  type SessionState
+} from "./sessionState";
 import type { Id } from "../../convex/_generated/dataModel";
 import type {
   AgreementProposal,
@@ -109,7 +115,8 @@ export function useGuestSession({
   const [submissions, setSubmissions] = useState(0);
   useEffect(() => {
     if (session.mode !== "guest") return;
-    const { credentials } = session;
+    const { credentials, invite } = session;
+    let opened = false;
     if (!transport.configured) {
       setSession((current) =>
         current.mode === "guest"
@@ -128,13 +135,23 @@ export function useGuestSession({
           );
           return;
         }
+        if (invite && !opened) {
+          window.history.replaceState(null, "", guestRoomHash(credentials.publicId));
+        }
+        opened = true;
         setSession((current) =>
           current.mode === "guest"
-            ? { ...current, room: { ...room, state: normalizedState }, error: null }
+            ? { ...current, room: { ...room, state: normalizedState }, error: null, invite: undefined }
             : current
         );
       },
       (error) => {
+        // The host revoked this phone's earlier session, but it holds an invitation: join afresh.
+        if (invite && !opened && roomErrorCode(error) === "INVALID_CAPABILITY") {
+          forgetGuestCredential(credentials.publicId);
+          setSession((current) => (current.mode === "guest" ? joiningSession(invite) : current));
+          return;
+        }
         setSession((current) =>
           current.mode === "guest" ? { ...current, error: roomErrorMessage(error) } : current
         );
@@ -226,11 +243,23 @@ export function useGuestSession({
     void join({ publicId, linkSecret, guestSecret })
       .then((room) => enterGuestRoom(publicId, guestSecret, room))
       .catch((error: unknown) => {
+        // Scanned again after pairing: the link is used up, but this phone is already in.
+        const credentials =
+          roomErrorCode(error) === "INVALID_CAPABILITY" ? storedGuestSession(publicId, deploymentUrl) : null;
+        if (credentials) {
+          window.history.replaceState(null, "", guestRoomHash(publicId));
+          setSession((current) =>
+            current.mode === "pairing_phone"
+              ? { mode: "guest", credentials, room: null, connected: transport.connectionState(), error: null }
+              : current
+          );
+          return;
+        }
         setSession((current) =>
           current.mode === "pairing_phone" ? { ...current, error: roomErrorMessage(error) } : current
         );
       });
-  }, [pairingRoute?.publicId, pairingRoute?.linkSecret, enterGuestRoom, transport]);
+  }, [pairingRoute?.publicId, pairingRoute?.linkSecret, deploymentUrl, enterGuestRoom, transport]);
 
   /** Joins on a seat (taking its player's name), or under a typed name when no seat is free. */
   const joinGame = useCallback(

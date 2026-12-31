@@ -17,6 +17,7 @@ import {
   saveRoomHistoryCredential
 } from "./sessionPersistence";
 import {
+  initialSession,
   normalizeRoomState,
   updateHostRecovery,
   withRoomMetadata,
@@ -161,6 +162,15 @@ export function useHostSession({
         });
       })
       .catch((error: unknown) => {
+        // Scanned again after pairing: the link is used up, but this device already hosts the room.
+        if (roomErrorCode(error) === "INVALID_CAPABILITY" && loadHostRecovery()?.publicId === publicId) {
+          window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+          const resumed = initialSession(localStateRef.current.localGameId, deploymentUrl);
+          if (resumed.mode !== "local") {
+            setSession((current) => (current.mode === "pairing_host" ? resumed : current));
+            return;
+          }
+        }
         setSession((current) =>
           current.mode === "pairing_host" ? { ...current, error: roomErrorMessage(error) } : current
         );

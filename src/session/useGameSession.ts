@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { GameAction } from "../state/gameReducer";
 import { useLocalGame, useLocalSave } from "./useLocalGame";
+import { guestRoomHash } from "./capabilities";
 import { configuredDeploymentUrl, convexRoomTransport } from "./convexRoomTransport";
 import { hasSavedLocalGame, loadInitialLocalEntry, type LocalEntry } from "./localEntry";
 import {
@@ -110,8 +111,21 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
   const dismissInvite = useCallback(() => {
     const toHome = !hasSavedLocalGame();
     dismissGuestInvite();
+    // A device that hosts a room goes back to hosting it, not to a local copy of its game.
+    const next = initialSession(localStateRef.current.localGameId, deploymentUrl);
+    if (next.mode !== "local") {
+      setSession(next);
+      return;
+    }
     if (toHome) setLocalEntry({ reason: "first_visit", savedGame: null });
-  }, [dismissGuestInvite]);
+  }, [deploymentUrl, dismissGuestInvite]);
+  /** Reopens a shared room this device joined earlier, from Home. */
+  const rejoinRoom = useCallback((publicId: string) => {
+    if (sessionRef.current.mode !== "local") return;
+    window.history.replaceState(null, "", guestRoomHash(publicId));
+    setLocalEntry(null);
+    setSession(initialSession(localStateRef.current.localGameId, deploymentUrl));
+  }, [deploymentUrl]);
   // Leaving the watch view returns a host or guest to their room, and anyone else Home.
   const sessionAfterWatching = useCallback(
     () => initialSession(localStateRef.current.localGameId, deploymentUrl),
@@ -231,6 +245,7 @@ export function useGameSession(transport: RoomTransport = convexRoomTransport) {
     leaveGuest,
     leaveSpectating,
     dismissInvite,
+    rejoinRoom,
     localEntry,
     localEntryDestination,
     openHome: localEntryActions.openHome,

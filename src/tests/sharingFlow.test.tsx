@@ -688,6 +688,45 @@ describe("realtime sharing UI", () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
+  describe("a phone that already joined opens the invitation again", () => {
+    const invite = "/#/join/room_public_123456/invite_abcdefghijklmnopqrstuvwxyz0123456789";
+    const joinedBefore = () =>
+      saveRoomHistoryCredential({
+        schemaVersion: 1,
+        publicId: "room_public_123456",
+        role: "guest",
+        secret: "guest_abcdefghijklmnopqrstuvwxyz0123456789",
+        roomName: "Poker Night",
+        joinedAt: Date.now(),
+        displayName: "Maya"
+      });
+
+    it("goes straight back to its own seat", async () => {
+      const remote = createDefaultGameState();
+      const fake = fakeTransport(remote);
+      joinedBefore();
+      window.history.replaceState(null, "", invite);
+      renderGameApp(fake.transport);
+      act(() => fake.emitGuest({ ...projection(remote), displayName: "Maya", seatPlayerId: null }));
+      expect(await screen.findByText("Viewing as Maya")).toBeInTheDocument();
+      expect(fake.transport.joinRoom).not.toHaveBeenCalled();
+      expect(window.location.hash).toBe("#/room/room_public_123456");
+    });
+
+    it("picks a seat afresh when the host revoked it", async () => {
+      const fake = fakeTransport();
+      fake.transport.subscribeGuest = (_args, _onUpdate, onError) => {
+        queueMicrotask(() => onError(Object.assign(new Error("revoked"), { data: { code: "INVALID_CAPABILITY", message: "Guest session is invalid or revoked." } })));
+        return () => undefined;
+      };
+      joinedBefore();
+      window.history.replaceState(null, "", invite);
+      renderGameApp(fake.transport);
+      expect(await screen.findByRole("textbox", { name: "Display name" })).toBeInTheDocument();
+      expect(localStorage.getItem("poker-tracker:v1:room-history")).not.toContain("guest_abc");
+    });
+  });
+
   it("names where turning down an invitation goes", async () => {
     const fake = fakeTransport();
     const invite = "/#/join/room_public_123456/invite_abcdefghijklmnopqrstuvwxyz0123456789";
@@ -1113,6 +1152,7 @@ describe("realtime sharing UI", () => {
     renderGameApp(fake.transport);
     fireEvent.click(screen.getByRole("button", { name: "Share game" }));
     fireEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+    fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
     expect(await screen.findByRole("button", { name: "End anyway" })).toBeDisabled();
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
     expect(screen.getByRole("button", { name: "Stop sharing" })).toBeEnabled();
@@ -1135,6 +1175,7 @@ describe("realtime sharing UI", () => {
       endedAt: Date.now()
     });
     fireEvent.click(screen.getByRole("button", { name: "Stop sharing" }));
+    fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
 
     await waitFor(() =>
       expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null").settings.gameName).toBe(
@@ -1151,6 +1192,7 @@ describe("realtime sharing UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share game" }));
     await screen.findByRole("dialog", { name: "Share game" });
     fireEvent.click(screen.getByRole("button", { name: "Stop sharing" }));
+    fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
 
     expect(await screen.findByRole("button", { name: "Retry final sync" })).toBeInTheDocument();
     expect(localStorage.getItem("poker-tracker:v1:hosted-room")).not.toBeNull();
@@ -1268,6 +1310,8 @@ describe("realtime sharing UI", () => {
       act(() => fake.emitHost(hostProjection(local, "active")));
 
       fireEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
       const retry = await screen.findByRole("button", { name: "Retry final sync" });
       // The id must survive a reload too, so the stored record keeps it.
       expect(
@@ -1290,6 +1334,8 @@ describe("realtime sharing UI", () => {
       act(() => fake.emitHost(hostProjection(local, "active", 1)));
 
       fireEvent.click(await screen.findByRole("button", { name: "Stop sharing" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
       expect(await screen.findByRole("button", { name: "Retry final sync" })).toBeInTheDocument();
 
       // An active room subscription update arrives while recovery is required; it must not clear recovery mode.

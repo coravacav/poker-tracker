@@ -32,6 +32,12 @@ ReactDOM.createRoot(document.getElementById("root")!, {
   </React.StrictMode>
 );
 
+// A room or friend link opened in a tab that already shows the app only changes the hash; links are read at
+// startup. (The app's own hash changes use replaceState, which never raises this event.)
+window.addEventListener("hashchange", () => {
+  if (window.location.hash.startsWith("#/")) window.location.reload();
+});
+
 // The worker precaches every build file (lazy chunks included) when it installs; see src/pwa/serviceWorker.ts.
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {

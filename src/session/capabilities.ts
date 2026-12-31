@@ -22,6 +22,11 @@ export function createCapability(byteLength = 32): string {
   return bytesToBase64Url(bytes);
 }
 
+/** Whether this page's address (and so every link and QR code it makes) opens only on this computer. */
+export function isThisDeviceOnly(hostname = window.location.hostname): boolean {
+  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "[::1]" || /^127\./.test(hostname);
+}
+
 export function createInviteUrl(
   publicId: string,
   inviteSecret: string,

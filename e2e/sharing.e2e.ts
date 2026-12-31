@@ -83,8 +83,8 @@ test("a guest follows a shared game live, through a dropped connection, and keep
 
   // The host ends the room; the guest keeps the final game in their own Player History.
   await host.getByRole("button", { name: "Sharing live" }).click();
-  host.once("dialog", (dialog) => void dialog.accept());
   await host.getByRole("button", { name: "Stop sharing" }).click();
+  await host.getByRole("button", { name: "End sharing" }).click();
   await expect(guest.getByText("Session ended")).toBeVisible({ timeout: 30_000 });
   await guest.getByRole("button", { name: "Save to Player History" }).click();
   await expect(guest.getByRole("button", { name: "Update in Player History" })).toBeVisible();
@@ -294,12 +294,72 @@ test("the host plays on their phone too, through a one-time link that opens thei
   await openGuestTab(phone, "Chips");
   await phone.getByRole("button", { name: "1 buy-in $20" }).click();
   await phone.getByRole("button", { name: "Record buy-in" }).click();
-  await expect(phone.getByText("Bought in for $20.")).toBeVisible({ timeout: 30_000 });
+  await expect(phone.getByText("Bought in for $20.", { exact: true })).toBeVisible({ timeout: 30_000 });
 
   // Both show on the host screen.
   await openMode(host, "Play");
   await expect(chipPool(host).getByRole("definition").first()).toHaveText("$20.00", { timeout: 30_000 });
 
   await blair.context().close();
+  await context.close();
+});
+
+test("a phone paired as host keeps hosting without the laptop, and closed tabs find their way back", async ({ browser, page: host }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the test opens its own phones");
+  test.setTimeout(150_000);
+
+  await startGame(host, ["Alex", "Blair"]);
+  await host.getByRole("button", { name: "Share game" }).click();
+  const share = host.getByRole("dialog", { name: "Share game" });
+  const invite = await share.getByRole("textbox", { name: "Invite link" }).inputValue();
+  await share.getByRole("button", { name: "Host", exact: true }).click();
+  await share.getByRole("button", { name: "Pair another host device" }).click();
+  const hostLink = await share.getByRole("textbox", { name: "Host pairing link" }).inputValue();
+
+  const context = await browser.newContext({ ...devices["Pixel 7"] });
+  let phone = await context.newPage();
+  await phone.goto(hostLink);
+  await expect(phone.getByRole("button", { name: "Sharing live" })).toBeVisible({ timeout: 30_000 });
+  // The laptop turns into the table display.
+  await expect(host.getByTestId("cinematic-table-view")).toBeVisible({ timeout: 30_000 });
+
+  // The laptop goes away; the phone, its tab closed and reopened, still hosts.
+  await host.close();
+  await phone.close();
+  phone = await context.newPage();
+  await phone.goto("/");
+  await expect(phone.getByRole("button", { name: "Sharing live" })).toBeVisible({ timeout: 30_000 });
+  // So does scanning the used pairing code again.
+  await phone.close();
+  phone = await context.newPage();
+  await phone.goto(hostLink);
+  await expect(phone.getByRole("button", { name: "Sharing live" })).toBeVisible({ timeout: 30_000 });
+  await phone.getByRole("dialog", { name: "Share game" }).getByRole("button", { name: "Close" }).click();
+
+  // A player closes their tab, then scans the invite again: straight back to their own seat.
+  let blair = await joinOnPhone(browser, invite, "Blair");
+  const blairContext = blair.context();
+  await blair.close();
+  blair = await blairContext.newPage();
+  await blair.goto(invite);
+  await expect(blair.getByText("Playing as Blair")).toBeVisible({ timeout: 30_000 });
+  // Or opens the app itself, and rejoins from Home.
+  await blair.close();
+  blair = await blairContext.newPage();
+  await blair.goto("/");
+  await blair.getByRole("button", { name: /^Rejoin .* as Blair$/ }).click({ timeout: 30_000 });
+  await expect(blair.getByText("Playing as Blair")).toBeVisible({ timeout: 30_000 });
+
+  // The phone's edits still reach players.
+  await openMode(phone, "Play");
+  await buyIn(phone, "Alex");
+  await openGuestTab(blair, "Table");
+  await expect(chipPool(blair).getByRole("definition").first()).toHaveText("$20.00", { timeout: 30_000 });
+
+  await phone.getByRole("button", { name: "Sharing live" }).click();
+  await phone.getByRole("button", { name: "Stop sharing" }).click();
+  await phone.getByRole("button", { name: "End sharing" }).click();
+  await expect(blair.getByText("Session ended")).toBeVisible({ timeout: 30_000 });
+  await blairContext.close();
   await context.close();
 });

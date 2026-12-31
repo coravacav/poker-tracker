@@ -234,6 +234,20 @@ export function saveRoomHistoryCredential(value: RoomHistoryCredential): void {
   }
 }
 
+/** Drops this device's guest credential for a room once the room no longer accepts it. */
+export function forgetGuestCredential(publicId: string): void {
+  if (loadGuestSession(publicId)) clearGuestSession();
+  if (typeof localStorage === "undefined") return;
+  const existing = loadRoomHistoryCredentials();
+  const kept = existing.filter((credential) => credential.role !== "guest" || credential.publicId !== publicId);
+  if (kept.length === existing.length) return;
+  try {
+    localStorage.setItem(ROOM_HISTORY_KEY, JSON.stringify(kept));
+  } catch {
+    // Joining again still replaces it.
+  }
+}
+
 export function getHostControllerId(createId: () => string): string {
   if (typeof sessionStorage !== "undefined") {
     try {

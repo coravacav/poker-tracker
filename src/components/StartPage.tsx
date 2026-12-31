@@ -9,7 +9,8 @@ import {
   friendCodeUrl,
   normalizeFriendCode
 } from "../session/friendProfiles";
-import type { FriendActivity, FriendRoom } from "../session/types";
+import type { FriendActivity, FriendRoom, RoomHistoryProjection } from "../session/types";
+import { APP_BUILD } from "../pwa/appUpdate";
 import type { LocalEntryReason } from "../session/localEntry";
 import { BackupReminder } from "./BackupReminder";
 import { StorageRecoveryNotice } from "./StorageRecoveryNotice";
@@ -24,6 +25,9 @@ type StartPageProps = {
   friendError?: string | null;
   initialFriendCode?: string | null;
   startDisabled?: boolean;
+  /** Shared rooms this device joined that are still going, newest first. */
+  liveRooms?: RoomHistoryProjection[];
+  onRejoin?: (publicId: string) => void;
   onContinue: () => void;
   onStartNew: () => void;
   onCreateFriendProfile?: (displayName: string) => void;
@@ -33,6 +37,8 @@ type StartPageProps = {
   onRemoveFriend?: (friendCode: string) => void;
   onJoinFriendRoom?: (activity: FriendActivity, room: FriendRoom) => void;
 };
+
+const MAX_LIVE_ROOMS = 3;
 
 function formatDate(value: string | undefined): string | null {
   if (!value) return null;
@@ -60,6 +66,8 @@ export function StartPage({
   friendError = null,
   initialFriendCode = null,
   startDisabled = false,
+  liveRooms = [],
+  onRejoin,
   onContinue,
   onStartNew,
   onCreateFriendProfile,
@@ -110,6 +118,12 @@ export function StartPage({
               ? "Your game and your friends' live rooms are ready from one place."
               : "Start a local ledger or join a poker night hosted by a friend."}
           </p>
+
+          {onRejoin ? liveRooms.slice(0, MAX_LIVE_ROOMS).map((room) => (
+            <button key={room.publicId} className="primary-button" type="button" onClick={() => onRejoin(room.publicId)}>
+              <Radio size={18} aria-hidden="true" /> Rejoin {room.name}{room.displayName ? ` as ${room.displayName}` : ""}
+            </button>
+          )) : null}
 
           {savedGame ? (
             <div className="start-game-summary" role="group" aria-label="Saved game summary">
@@ -251,7 +265,7 @@ export function StartPage({
           </section>
         ) : null}
       </div>
-      <p className="start-footnote">Games stay local until you choose to share. No account required.</p>
+      <p className="start-footnote">Games stay local until you choose to share. No account required. Build {APP_BUILD}</p>
     </main>
   );
 }

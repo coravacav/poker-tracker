@@ -318,6 +318,11 @@
 }
 
 @media (max-width: 560px) {
+  /* The table display is for a laptop or TV; on a phone its button would squeeze out the game's name. */
+  .app-header .cinematic-enter-button {
+    display: none;
+  }
+
   .history-stat-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 12px;

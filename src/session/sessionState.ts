@@ -39,6 +39,8 @@ export type GuestState = {
   connected: boolean;
   error: string | null;
   notice?: string | null;
+  /** The invitation a returning phone reopened, to join afresh if its earlier session was revoked. */
+  invite?: InviteState["route"];
 };
 
 export type HostState = {
@@ -136,16 +138,25 @@ export function updateHostRecovery(
   return next;
 }
 
+/** The "Who are you?" screen for an invitation. */
+export function joiningSession(route: InviteState["route"]): InviteState {
+  return { mode: "joining", route, preview: { status: "loading" }, error: null, joining: false };
+}
+
+/** This device's own guest session in a room, from this tab or remembered from an earlier one. */
+export function storedGuestSession(publicId: string, deploymentUrl: string | null): GuestSession | null {
+  return loadGuestSession(publicId) ?? recoverGuestSession(publicId, createCapability(18), deploymentUrl);
+}
+
 export function initialSession(localGameId: string, deploymentUrl: string | null): SessionState {
   const route = parseInviteRoute();
   if (route.kind === "invite") {
-    return {
-      mode: "joining",
-      route,
-      preview: { status: "loading" },
-      error: null,
-      joining: false
-    };
+    // A phone that already joined (its tab was closed, or the QR code scanned again) goes
+    // back to its own seat, which the seat picker would show as taken by another phone.
+    const credentials = storedGuestSession(route.publicId, deploymentUrl);
+    return credentials
+      ? { mode: "guest", credentials, room: null, connected: false, error: null, invite: route }
+      : joiningSession(route);
   }
   if (route.kind === "host_phone") {
     return { mode: "pairing_phone", route, error: null };
@@ -182,9 +193,7 @@ export function initialSession(localGameId: string, deploymentUrl: string | null
     };
   }
   if (route.kind === "guest_room") {
-    const credentials =
-      loadGuestSession(route.publicId) ??
-      recoverGuestSession(route.publicId, createCapability(18), deploymentUrl);
+    const credentials = storedGuestSession(route.publicId, deploymentUrl);
     return credentials
       ? { mode: "guest", credentials, room: null, connected: false, error: null }
       : {

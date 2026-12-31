@@ -14,6 +14,7 @@ import {
   HostSharingControls,
   LocalShareButton
 } from "./components/SharingControls";
+import { useAppUpdate } from "./pwa/appUpdate";
 import { loadArchivedGames } from "./state/gameArchive";
 import { createInviteUrl, createWatchUrl } from "./session/capabilities";
 import { preloadConvexClient } from "./session/convexRoomTransport";
@@ -32,6 +33,14 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
   const gameSession = useGameSession(roomTransport);
   const { session } = gameSession;
   const [shareDialogOpen, setShareDialogOpen] = useState(true);
+  // Not while a one-time link is being used, a room is being made or ended, or a game is unsaved.
+  const updateAvailable = useAppUpdate(
+    session.mode === "local"
+      ? !gameSession.localSave.failed
+      : session.mode === "guest"
+        ? !gameSession.guestPending
+        : session.mode === "spectating" || (session.mode === "hosting" && !session.pending)
+  );
   const hasHostControls =
     (session.mode === "hosting" ||
       session.mode === "ending" ||
@@ -173,12 +182,22 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
   const localRecovery = session.mode === "local" && (localSave.failed || localSave.readOnly)
     ? <LocalRecovery save={localSave} state={gameSession.state} />
     : null;
+  const updateBanner = updateAvailable ? (
+    <div className="notice notice-ok duplicate-controller-banner" role="status">
+      <span>A new version of Poker Tracker is ready.</span>
+      <button className="primary-button" type="button" onClick={() => window.location.reload()}>
+        Update now
+      </button>
+    </div>
+  ) : null;
   const status = gameStatus(session, localSave, gameSession.guestPending);
   if (session.mode === "local" && gameSession.localEntry) {
     return (
       <>
-        {localRecovery}
+        {localRecovery ?? updateBanner}
         <StartPage
+          liveRooms={gameSession.roomHistory.filter((room) => room.role === "guest" && room.status === "active")}
+          onRejoin={gameSession.rejoinRoom}
           entry={gameSession.localEntry}
           startDisabled={localSave.readOnly || localSave.failed}
           friendFeatureAvailable={gameSession.friendFeatureAvailable}
@@ -366,7 +385,7 @@ export function App({ roomTransport }: { roomTransport?: RoomTransport } = {}) {
       guest={gameSession.isGuest}
       guestSeat={guestSeat}
       peerGuest={peerGuest}
-      topBanner={localRecovery ?? duplicateControllerBanner}
+      topBanner={localRecovery ?? duplicateControllerBanner ?? updateBanner}
       ledgerLabel={
         gameSession.isGuest
           ? peerGuest
