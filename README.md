@@ -104,6 +104,10 @@ The production build registers a service worker (`/sw.js`, source in `src/pwa/se
 - Sharing, joining rooms, and friend discovery still need the internet; local games and Player History do not.
 - The main bundle carries Home and the game shell. Play (the table, with the drag-and-drop library), Setup (with Player History), Cash Out, Settle, the transaction audit, the QR code encoder, and the Convex client are separate chunks (the charts load on demand within Player History). Play starts loading as soon as any screen other than Home renders, since every game needs it soon; otherwise, once the first screen is up, the app loads them in the background (the Convex client only when a deployment is configured), so switching modes normally does not wait; if a mode is opened before its chunk arrives, a short "Loading…" line stands in for it. If a chunk cannot load, that area shows a reload notice instead of the app failing.
 
+## iPhone app
+
+[`ios/`](ios/README.md) is a small native app for the host's iPhone. It pairs as a host device, approves what players ask for, and records buy-ins, cash-outs and chips between players, on screen or through Siri.
+
 ## Snapshot boundary and retention
 
 The first slice stores one bounded game snapshot per room:

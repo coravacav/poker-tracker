@@ -1,0 +1,62 @@
+# The iPhone app (README.md here). XcodeGen makes Poker.xcodeproj from this, and git ignores
+# the project: edit this instead.
+name: Poker
+options:
+  bundleIdPrefix: com.stefanbt
+  deploymentTarget: {iOS: "18.0"}
+settings:
+  SWIFT_VERSION: "6.0"
+  CODE_SIGN_STYLE: Automatic
+  MARKETING_VERSION: 0.1.0
+  CURRENT_PROJECT_VERSION: 1
+  # The deployment poker.stefanbt.com uses. It is in that page's script too, and opens nothing by itself.
+  CONVEX_URL: https://rosy-bloodhound-213.convex.cloud
+  # From the environment, and empty without it. This repository is public: no private address goes in it.
+  SWARM_REVISION: ${SWARM_REVISION}
+  SWARM_DASHBOARD: ${SWARM_DASHBOARD}
+targets:
+  Poker:
+    type: application
+    platform: iOS
+    sources: [Sources, Assets.xcassets]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Poker
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Scans the pairing code on the computer that hosts the game.
+        # What else Siri takes for the app's name.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Poker Tracker
+          - INAlternativeAppName: Poker Night
+          - INAlternativeAppName: Poker Table
+        ConvexURL: $(CONVEX_URL)
+        SwarmRevision: $(SWARM_REVISION)
+        SwarmDashboard: $(SWARM_DASHBOARD)
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.stefanbt.poker
+      TARGETED_DEVICE_FAMILY: "1"
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # The rules, without a phone or a table.
+  PokerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: Poker}]
+    settings: {GENERATE_INFOPLIST_FILE: YES}
+  # The app and its Siri intents against a real backend on this Mac.
+  PokerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{target: Poker}]
+    settings: {GENERATE_INFOPLIST_FILE: YES}
+schemes:
+  Poker:
+    build: {targets: {Poker: all}}
+    run: {config: Debug}
+    test: {config: Debug, targets: [PokerTests, PokerUITests]}
